@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  addDays,
+  filterOrders,
+  getBalanceCents,
+  getPaidCents,
+  moneyInputToCents,
+  paymentLabel,
+  recordPayment,
+  validateOrderDraft
+} from "../domain.js";
+
+const validDraft = {
+  customerName: "Ana Souza",
+  deliveryDate: "2026-12-28",
+  items: [{ name: "Bolo de chocolate", quantity: 1 }],
+  totalCents: 25000,
+  paidNowCents: 5000
+};
+
+test("converte valores em reais para centavos", () => {
+  assert.equal(moneyInputToCents("125,90"), 12590);
+  assert.equal(moneyInputToCents("125.90"), 12590);
+  assert.equal(moneyInputToCents(""), 0);
+});
+
+test("calcula saldo e situação do pagamento", () => {
+  const order = {
+    totalCents: 25000,
+    payments: [{ amountCents: 5000 }, { amountCents: 7500 }]
+  };
+  assert.equal(getPaidCents(order), 12500);
+  assert.equal(getBalanceCents(order), 12500);
+  assert.equal(paymentLabel(order), "Parcial");
+  assert.equal(paymentLabel({ totalCents: 100, payments: [{ amountCents: 100 }] }), "Pago");
+  assert.equal(paymentLabel({ totalCents: 100, payments: [] }), "Pendente");
+});
+
+test("valida os campos necessários de uma encomenda", () => {
+  assert.deepEqual(validateOrderDraft(validDraft, "2026-12-26"), { valid: true, errors: [] });
+
+  const invalid = validateOrderDraft({
+    ...validDraft,
+    customerName: " ",
+    deliveryDate: "2026-02-30",
+    items: [],
+    totalCents: 0,
+    paidNowCents: 100
+  }, "2026-12-26");
+  assert.equal(invalid.valid, false);
+  assert.equal(invalid.errors.length, 5);
+});
+
+test("recusa data passada e pagamento inicial acima do total", () => {
+  const past = validateOrderDraft({ ...validDraft, deliveryDate: "2026-12-25" }, "2026-12-26");
+  assert.match(past.errors[0], /passado/);
+
+  const overpaid = validateOrderDraft({ ...validDraft, paidNowCents: 25001 }, "2026-12-26");
+  assert.match(overpaid.errors[0], /maior que o total/);
+});
+
+test("registra pagamento sem mutar o pedido original", () => {
+  const order = { id: "o1", totalCents: 25000, payments: [{ amountCents: 5000, method: "Pix" }] };
+  const updated = recordPayment(order, { id: "p2", amountCents: 20000, date: "2026-12-26", method: "Dinheiro" });
+  assert.equal(order.payments.length, 1);
+  assert.equal(updated.payments.length, 2);
+  assert.equal(getBalanceCents(updated), 0);
+  assert.equal(paymentLabel(updated), "Pago");
+});
+
+test("recusa pagamento zerado ou maior que o saldo", () => {
+  const order = { totalCents: 10000, payments: [{ amountCents: 3000 }] };
+  assert.throws(() => recordPayment(order, { amountCents: 0 }), /maior que zero/);
+  assert.throws(() => recordPayment(order, { amountCents: 7001 }), /ultrapassa o saldo/);
+});
+
+test("filtra encomendas por cliente, detalhes e etapa", () => {
+  const orders = [
+    { id: "1", customerName: "Ágata Lima", status: "confirmado", deliveryDate: "2026-12-29", items: [{ name: "Bolo de limão", details: "merengue" }] },
+    { id: "2", customerName: "Bruna Reis", status: "pronto", deliveryDate: "2026-12-27", items: [{ name: "Torta", details: "morango" }] }
+  ];
+  assert.deepEqual(filterOrders(orders, { searchTerm: "ÁGATA" }).map((order) => order.id), ["1"]);
+  assert.deepEqual(filterOrders(orders, { searchTerm: "merengue" }).map((order) => order.id), ["1"]);
+  assert.deepEqual(filterOrders(orders, { statusFilter: "pronto" }).map((order) => order.id), ["2"]);
+});
+
+test("ordena a lista por data, criação ou valor", () => {
+  const orders = [
+    { id: "a", deliveryDate: "2026-12-30", totalCents: 3000, createdAt: "2026-12-25T10:00:00Z" },
+    { id: "b", deliveryDate: "2026-12-28", totalCents: 1000, createdAt: "2026-12-26T10:00:00Z" },
+    { id: "c", deliveryDate: "2026-12-29", totalCents: 2000, createdAt: "2026-12-27T10:00:00Z" }
+  ];
+  assert.deepEqual(filterOrders(orders).map((order) => order.id), ["b", "c", "a"]);
+  assert.deepEqual(filterOrders(orders, { sortMode: "newest" }).map((order) => order.id), ["c", "b", "a"]);
+  assert.deepEqual(filterOrders(orders, { sortMode: "value" }).map((order) => order.id), ["a", "c", "b"]);
+  assert.equal(addDays("2026-12-31", 1), "2027-01-01");
+});

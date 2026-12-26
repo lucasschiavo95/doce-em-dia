@@ -1,0 +1,32 @@
+# Doce em Dia
+
+MVP local para organizar encomendas, entregas e pagamentos de uma confeitaria.
+
+## Iniciar
+
+Requer Node.js 20 ou superior. Na pasta do projeto, execute:
+
+    npm run dev
+
+Abra http://localhost:4173.
+
+O app não usa dependências externas. As encomendas são salvas no armazenamento local do navegador deste dispositivo. A primeira abertura cria pedidos de demonstração; eles podem ser excluídos pela tela de detalhes.
+
+## Funcionalidades
+
+- Visão geral das entregas de hoje, saldo a receber e pedidos em produção.
+- Cadastro de encomenda com itens livres, data, horário, etapa, observações e pagamento inicial.
+- Agenda semanal e filtros de etapa.
+- Registro de pagamentos e cálculo automático do saldo.
+- Resumo da encomenda preparado para compartilhar pelo WhatsApp.
+
+## Desenvolvimento
+
+- app.js: interface e interações do navegador.
+- domain.js: validação, pagamentos, filtros e regras das encomendas.
+- storage.js: leitura e gravação no armazenamento local.
+- server.mjs: servidor HTTP local.
+
+Execute a suíte automatizada com npm test.
+
+O escopo está descrito em [MVP-confeitaria.md](./MVP-confeitaria.md).

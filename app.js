@@ -1,0 +1,458 @@
+import {
+  STATUS_LABELS,
+  STATUS_ORDER,
+  activeOrders as getActiveOrders,
+  addDays as addCalendarDays,
+  filterOrders,
+  fromISO as parseISODate,
+  getBalanceCents as calculateBalanceCents,
+  getPaidCents as calculatePaidCents,
+  makeId as createId,
+  moneyInputToCents as parseMoneyInput,
+  orderDescription as describeOrder,
+  paymentLabel as getPaymentLabel,
+  recordPayment,
+  sortOrders as sortByDelivery,
+  todayISO as getTodayISO,
+  validateOrderDraft
+} from "./domain.js";
+import { loadOrders as loadStoredOrders, saveOrders as persistOrders } from "./storage.js";
+const ICONS = {
+  home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2v-9Z"/><path d="m3 10 9-7 9 7"/>',
+  receipt: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Z"/><path d="M8 8h8M8 12h8M8 16h4"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  search: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.5 1.5c-1.2 1-2.1 1.3-2.1 3M12 17.5h.01"/>',
+  sparkle: '<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  money: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 14h3"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  message: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/>'
+};
+
+function icon(name, className) {
+  const extra = className ? ' class="' + className + '"' : "";
+  return '<svg' + extra + ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || "") + "</svg>";
+}
+
+function getBrowserStorage() {
+  try { return window.localStorage; }
+  catch { return null; }
+}
+
+const browserStorage = getBrowserStorage();
+const state = {
+  view: "dashboard",
+  orders: loadStoredOrders(browserStorage),
+  searchTerm: "",
+  statusFilter: "todos",
+  sortMode: "date",
+  selectedDay: getTodayISO(),
+  openOrderId: null
+};
+let nextItemEditorIndex = 1;
+
+const content = document.getElementById("app-content");
+const modalRoot = document.getElementById("modal-root");
+const quickSearch = document.getElementById("quick-search");
+
+document.querySelectorAll("[data-icon]").forEach(function (element) {
+  element.innerHTML = icon(element.dataset.icon);
+});
+
+function todayISO() {
+  return getTodayISO();
+}
+function addDays(isoDate, amount) {
+  return addCalendarDays(isoDate, amount);
+}
+function fromISO(isoDate) {
+  return parseISODate(isoDate);
+}
+function formatMoney(cents) {
+  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format((Number(cents) || 0) / 100);
+}
+function moneyInputToCents(value) {
+  return parseMoneyInput(value);
+}
+function formatDate(isoDate, options) {
+  if (!isoDate) return "Data a combinar";
+  return new Intl.DateTimeFormat("pt-BR", options || { day: "2-digit", month: "short" }).format(fromISO(isoDate)).replace(".", "");
+}
+function formatFullDate(isoDate) {
+  return new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" }).format(fromISO(isoDate));
+}
+function formatShortWeekday(isoDate) {
+  return new Intl.DateTimeFormat("pt-BR", { weekday: "short" }).format(fromISO(isoDate)).replace(".", "");
+}
+function getPaidCents(order) {
+  return calculatePaidCents(order);
+}
+function getBalanceCents(order) {
+  return calculateBalanceCents(order);
+}
+function paymentLabel(order) {
+  return getPaymentLabel(order);
+}
+function statusClass(status) { return "status-" + status; }
+function paymentClass(label) { return "payment-" + label.toLowerCase(); }
+function escapeHtml(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character];
+  });
+}
+function initials(name) {
+  const words = String(name || "Cliente").trim().split(/\s+/).filter(Boolean);
+  return ((words[0] || "C")[0] + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+}
+function orderDescription(order) {
+  return describeOrder(order);
+}
+function makeId() {
+  return createId();
+}
+function saveOrders() {
+  try { persistOrders(browserStorage, state.orders); }
+  catch (error) { showToast("Não foi possível salvar neste navegador."); }
+}
+function activeOrders() {
+  return getActiveOrders(state.orders);
+}
+function sortedOrders(orders) {
+  return sortByDelivery(orders);
+}
+function getFilteredOrders() {
+  return filterOrders(state.orders, state);
+}
+function setView(view) {
+  state.view = view;
+  if (view !== "orders") {
+    state.searchTerm = "";
+    quickSearch.value = "";
+  }
+  render();
+}
+function updateHeader() {
+  const titles = {
+    dashboard: ["PAINEL DA CONFEITARIA", "Visão geral"],
+    orders: ["SEUS PEDIDOS EM UM SÓ LUGAR", "Encomendas"],
+    schedule: ["PLANEJE A SUA SEMANA", "Agenda"]
+  };
+  const current = titles[state.view] || titles.dashboard;
+  document.getElementById("topbar-kicker").textContent = current[0];
+  document.getElementById("topbar-title").textContent = current[1];
+  document.getElementById("nav-order-count").textContent = String(activeOrders().length);
+  document.querySelectorAll(".nav-item[data-view], .mobile-nav-item[data-view]").forEach(function (button) {
+    button.classList.toggle("is-active", button.dataset.view === state.view);
+  });
+}
+function render() {
+  updateHeader();
+  if (state.view === "orders") content.innerHTML = renderOrders();
+  else if (state.view === "schedule") content.innerHTML = renderSchedule();
+  else content.innerHTML = renderDashboard();
+}
+function renderDashboard() {
+  const today = todayISO();
+  const todayOrders = sortedOrders(activeOrders().filter(function (order) { return order.deliveryDate === today; }));
+  const nextOrders = sortedOrders(activeOrders().filter(function (order) { return order.deliveryDate >= today; }));
+  const pendingTotal = activeOrders().reduce(function (sum, order) { return sum + getBalanceCents(order); }, 0);
+  const productionCount = activeOrders().filter(function (order) { return order.status === "em-producao"; }).length;
+  const upcomingDays = [];
+  for (let offset = 1; offset <= 5; offset += 1) {
+    const day = addDays(today, offset);
+    const list = nextOrders.filter(function (order) { return order.deliveryDate === day; });
+    if (list.length) upcomingDays.push({ date: day, orders: list });
+  }
+  const todayList = todayOrders.length
+    ? todayOrders.map(renderDashboardOrder).join("")
+    : renderEmptyState("Hoje está tranquilo", "Nenhuma encomenda prevista para hoje. Aproveite para adiantar a produção da semana.", "calendar");
+  const upcomingList = upcomingDays.length
+    ? upcomingDays.slice(0, 4).map(function (group) {
+        return '<div class="upcoming-row"><div class="upcoming-left"><span class="date-tile"><small>' + escapeHtml(formatShortWeekday(group.date)) + '</small><strong>' + fromISO(group.date).getDate() + '</strong></span><div class="upcoming-copy"><strong>' + escapeHtml(formatDate(group.date, { weekday: "long", day: "numeric", month: "long" })) + '</strong><span>' + group.orders.map(function (order) { return escapeHtml(order.customerName); }).join(", ") + '</span></div></div><span class="upcoming-count">' + group.orders.length + (group.orders.length === 1 ? " pedido" : " pedidos") + '</span></div>';
+      }).join("")
+    : '<div class="schedule-empty">Suas próximas entregas aparecem aqui.</div>';
+  return '<section class="welcome-row"><div><p class="eyebrow">' + escapeHtml(formatFullDate(today)) + '</p><h2>Seu ateliê, em ordem.</h2><p class="welcome-copy">Acompanhe as entregas, organize a produção e veja os pagamentos que ainda faltam.</p></div><button class="primary-button" type="button" data-action="new-order">' + icon("plus") + ' Nova encomenda</button></section>' +
+    '<section class="stats-grid" aria-label="Resumo das encomendas">' +
+      statCard("Entregas de hoje", String(todayOrders.length), todayOrders.length === 1 ? "encomenda no calendário" : "encomendas no calendário", "calendar") +
+      statCard("A receber", formatMoney(pendingTotal), "saldo das encomendas ativas", "money") +
+      statCard("Em produção", String(productionCount), productionCount === 1 ? "pedido na cozinha" : "pedidos na cozinha", "layers") +
+    '</section><section class="dashboard-grid">' +
+      '<div class="panel"><div class="panel-heading"><div><h3>Entregas de hoje</h3><small>' + escapeHtml(formatDate(today, { day: "numeric", month: "long" })) + '</small></div><button class="text-button" type="button" data-view="schedule">Ver agenda ' + icon("arrow") + '</button></div><div class="panel-body"><div class="order-list">' + todayList + '</div></div></div>' +
+      '<div class="panel"><div class="panel-heading"><div><h3>Próximas entregas</h3><small>Nos próximos dias</small></div><button class="text-button" type="button" data-view="schedule" aria-label="Abrir agenda">' + icon("chevron") + '</button></div><div class="panel-body">' + upcomingList +
+        '<div class="receivable-card"><div class="receivable-top"><span>Saldo a receber</span><span class="receivable-icon">' + icon("money") + '</span></div><div class="receivable-value">' + formatMoney(pendingTotal) + '</div><div class="receivable-note">Somando todas as encomendas ativas</div></div></div></div></section>';
+}
+function statCard(label, value, foot, iconName) {
+  return '<article class="stat-card"><div><span class="stat-label">' + escapeHtml(label) + '</span><div class="stat-value">' + escapeHtml(value) + '</div><div class="stat-foot">' + escapeHtml(foot) + '</div></div><span class="stat-icon">' + icon(iconName) + '</span></article>';
+}
+function renderDashboardOrder(order) {
+  const balance = getBalanceCents(order);
+  const time = order.deliveryTime ? escapeHtml(order.deliveryTime) : "—";
+  const desc = orderDescription(order) || "Itens da encomenda";
+  return '<button class="order-card" type="button" data-action="open-order" data-id="' + escapeHtml(order.id) + '"><span class="order-time">' + time + '</span><span class="order-main"><strong class="order-name">' + escapeHtml(order.customerName) + '</strong><span class="order-summary">' + escapeHtml(desc) + '</span></span><span class="order-right"><span class="order-amount">' + formatMoney(order.totalCents) + '</span>' + (balance > 0 ? '<span class="order-balance">Falta ' + formatMoney(balance) + '</span>' : '<span class="payment-pill payment-pago">Pago</span>') + '</span></button>';
+}
+function renderEmptyState(title, description, iconName) {
+  return '<div class="empty-state"><span class="empty-illustration">' + icon(iconName) + '</span><strong>' + escapeHtml(title) + '</strong><p>' + escapeHtml(description) + '</p><button class="text-button" type="button" data-action="new-order">' + icon("plus") + ' Criar encomenda</button></div>';
+}
+function renderOrders() {
+  const orders = getFilteredOrders();
+  const filterTabs = [["todos","Todas"],["orcamento","Orçamento"],["confirmado","Confirmadas"],["em-producao","Em produção"],["pronto","Prontas"],["entregue","Entregues"],["cancelado","Canceladas"]];
+  const rows = orders.length ? orders.map(renderOrderTableRow).join("") : '<div class="no-results">' + (state.searchTerm ? "Nenhuma encomenda encontrada para essa busca." : "Nenhuma encomenda nesta etapa.") + '</div>';
+  return '<section class="page-heading"><div><p class="eyebrow">Tudo combinado, tudo registrado</p><h2>Encomendas</h2><p>Pedidos, detalhes e pagamentos da sua confeitaria.</p></div><button class="primary-button" type="button" data-action="new-order">' + icon("plus") + ' Nova encomenda</button></section>' +
+    '<section class="panel"><div class="orders-toolbar"><div class="filter-tabs" role="tablist" aria-label="Filtrar por etapa">' +
+    filterTabs.map(function (item) { return '<button class="filter-tab' + (state.statusFilter === item[0] ? " is-active" : "") + '" type="button" role="tab" aria-selected="' + (state.statusFilter === item[0]) + '" data-action="filter-status" data-status="' + item[0] + '">' + item[1] + '</button>'; }).join("") +
+    '</div><select class="sort-select" id="sort-order" aria-label="Ordenar encomendas"><option value="date"' + (state.sortMode === "date" ? " selected" : "") + '>Entrega mais próxima</option><option value="newest"' + (state.sortMode === "newest" ? " selected" : "") + '>Mais recentes</option><option value="value"' + (state.sortMode === "value" ? " selected" : "") + '>Maior valor</option></select></div>' +
+    '<div class="orders-table-head"><span>Cliente / encomenda</span><span>Data de entrega</span><span>Valor</span><span>Pagamento</span><span>Etapa</span><span></span></div><div id="orders-table-body">' + rows + '</div></section>';
+}
+function renderOrderTableRow(order) {
+  const payLabel = paymentLabel(order);
+  const balance = getBalanceCents(order);
+  const date = formatDate(order.deliveryDate, { day: "2-digit", month: "short" });
+  return '<button class="orders-table-row" type="button" data-action="open-order" data-id="' + escapeHtml(order.id) + '">' +
+    '<span class="table-customer"><span class="customer-initials">' + escapeHtml(initials(order.customerName)) + '</span><span class="table-customer-copy"><strong>' + escapeHtml(order.customerName) + '</strong><small>' + escapeHtml(orderDescription(order) || "Sem itens") + '</small></span></span>' +
+    '<span class="table-cell"><strong>' + escapeHtml(date) + '</strong><small>' + escapeHtml(order.deliveryTime || "Horário a combinar") + '</small></span>' +
+    '<span class="table-cell"><strong>' + formatMoney(order.totalCents) + '</strong><small>' + (balance > 0 ? "Saldo " + formatMoney(balance) : "Sem saldo") + '</small></span>' +
+    '<span><span class="payment-pill ' + paymentClass(payLabel) + '">' + payLabel + '</span></span><span><span class="status-pill ' + statusClass(order.status) + '">' + escapeHtml(STATUS_LABELS[order.status] || order.status) + '</span></span><span class="table-chevron">' + icon("chevron") + '</span></button>';
+}
+function renderSchedule() {
+  const today = todayISO();
+  const days = [];
+  for (let offset = 0; offset < 7; offset += 1) {
+    const date = addDays(today, offset);
+    days.push({ date: date, orders: sortedOrders(activeOrders().filter(function (order) { return order.deliveryDate === date; })) });
+  }
+  if (!days.some(function (day) { return day.date === state.selectedDay; })) state.selectedDay = today;
+  const selected = days.find(function (day) { return day.date === state.selectedDay; });
+  const weekButtons = days.map(function (day, index) {
+    return '<button class="day-choice' + (day.date === state.selectedDay ? " is-selected" : "") + '" type="button" data-action="select-day" data-date="' + day.date + '"><small>' + (index === 0 ? "Hoje" : escapeHtml(formatShortWeekday(day.date))) + '</small><strong>' + fromISO(day.date).getDate() + '</strong>' + (day.orders.length ? "<em></em>" : "") + '</button>';
+  }).join("");
+  const items = selected && selected.orders.length ? selected.orders.map(renderScheduleOrder).join("") : '<div class="schedule-empty">Nenhuma encomenda para esta data. Você pode aproveitar o espaço para adiantar a produção.</div>';
+  const subtitle = selected ? formatFullDate(selected.date) : "";
+  return '<section class="schedule-header"><div class="schedule-title"><p class="eyebrow">Agenda de entregas</p><h2>Sua semana</h2><p>Veja o que sai do ateliê nos próximos sete dias.</p></div><button class="primary-button" type="button" data-action="new-order">' + icon("plus") + ' Nova encomenda</button></section>' +
+    '<section class="week-strip" aria-label="Dias da semana">' + weekButtons + '</section>' +
+    '<section class="panel schedule-panel"><div class="schedule-group-title"><strong>' + escapeHtml(subtitle) + '</strong><span>' + (selected ? selected.orders.length : 0) + ((selected && selected.orders.length === 1) ? " encomenda" : " encomendas") + '</span></div>' + items + '</section>';
+}
+function renderScheduleOrder(order) {
+  const balance = getBalanceCents(order);
+  return '<button class="schedule-order" type="button" data-action="open-order" data-id="' + escapeHtml(order.id) + '">' +
+    '<span class="schedule-order-time">' + escapeHtml(order.deliveryTime || "—") + '</span><span class="schedule-product"><strong>' + escapeHtml(order.customerName) + '</strong><small>' + escapeHtml(orderDescription(order)) + '</small></span>' +
+    '<span class="schedule-money">' + formatMoney(order.totalCents) + '<small>' + (balance > 0 ? "Falta " + formatMoney(balance) : "Pago") + '</small></span><span class="status-pill ' + statusClass(order.status) + '">' + escapeHtml(STATUS_LABELS[order.status] || order.status) + '</span></button>';
+}
+function openNewOrder() {
+  const date = state.view === "schedule" ? state.selectedDay : todayISO();
+  nextItemEditorIndex = 1;
+  modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Nova encomenda</h2><p>Registre os detalhes para acompanhar a entrega e o pagamento.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div>' +
+    '<form class="order-form" id="order-form"><div class="form-section"><div class="form-section-title">Cliente e entrega</div><div class="form-grid">' +
+    '<div class="form-field"><label for="customer-name">Nome do cliente</label><input id="customer-name" name="customerName" required maxlength="80" placeholder="Ex.: Ana Souza"></div>' +
+    '<div class="form-field"><label for="customer-phone">WhatsApp</label><input id="customer-phone" name="phone" type="tel" maxlength="25" placeholder="(11) 99999-9999"></div>' +
+    '<div class="form-field"><label for="delivery-date">Data de entrega</label><input id="delivery-date" name="deliveryDate" type="date" min="' + todayISO() + '" value="' + date + '" required></div>' +
+    '<div class="form-field"><label for="delivery-time">Horário <span class="field-hint">(opcional)</span></label><input id="delivery-time" name="deliveryTime" type="time"></div></div></div>' +
+    '<div class="form-section"><div class="form-section-title"><span>O que foi pedido</span><span class="field-hint">Adicione um ou mais itens</span></div><div id="item-editor-list">' + itemEditorRow(0) + '</div><button class="add-item-button" type="button" data-action="add-item">' + icon("plus") + ' Adicionar item</button></div>' +
+    '<div class="form-section"><div class="form-section-title">Valor e andamento</div><div class="form-grid">' +
+    '<div class="form-field"><label for="order-total">Valor total (R$)</label><input id="order-total" name="total" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="0,00"></div>' +
+    '<div class="form-field"><label for="order-paid">Recebido agora (R$)</label><input id="order-paid" name="paidNow" type="number" min="0" step="0.01" inputmode="decimal" value="0" placeholder="0,00"></div>' +
+    '<div class="form-field"><label for="order-status">Etapa</label><select id="order-status" name="status" class="field-select">' + statusOptions("confirmado") + '</select></div>' +
+    '<div class="form-field"><label for="payment-method">Forma do pagamento inicial</label><select id="payment-method" name="paymentMethod" class="field-select"><option value="Pix">Pix</option><option value="Dinheiro">Dinheiro</option><option value="Cartão">Cartão</option><option value="Transferência">Transferência</option></select></div>' +
+    '<div class="form-field full"><label for="order-notes">Observações <span class="field-hint">(opcional)</span></label><textarea id="order-notes" name="notes" maxlength="500" placeholder="Detalhes de decoração, retirada ou recado no bolo..."></textarea></div></div></div>' +
+    '<div class="modal-actions"><button class="secondary-button" type="button" data-action="close-modal">Cancelar</button><button class="primary-button" type="submit">' + icon("check") + ' Salvar encomenda</button></div></form></section></div>';
+  const firstInput = document.getElementById("customer-name");
+  if (firstInput) firstInput.focus();
+}
+function itemEditorRow(index) {
+  const label = index === 0 ? "Item" : "Outro item";
+  return '<div class="item-editor" data-item-editor><div class="form-field"><label for="item-name-' + index + '">' + label + '</label><input id="item-name-' + index + '" name="itemName" maxlength="100" required placeholder="Ex.: Bolo de chocolate"></div>' +
+    '<div class="form-field"><label for="item-qty-' + index + '">Qtd.</label><input id="item-qty-' + index + '" name="itemQuantity" type="number" min="1" step="1" value="1" required></div>' +
+    '<button class="remove-item" type="button" data-action="remove-item" aria-label="Remover item">' + icon("trash") + '</button><div class="form-field full"><label class="sr-only" for="item-details-' + index + '">Detalhes do item</label><input id="item-details-' + index + '" name="itemDetails" maxlength="180" placeholder="Sabor, tamanho ou decoração (opcional)"></div></div>';
+}
+function statusOptions(selected) {
+  return STATUS_ORDER.map(function (status) { return '<option value="' + status + '"' + (selected === status ? " selected" : "") + '>' + STATUS_LABELS[status] + '</option>'; }).join("");
+}
+function openOrder(orderId) {
+  const order = state.orders.find(function (item) { return item.id === orderId; });
+  if (!order) return;
+  state.openOrderId = orderId;
+  modalRoot.innerHTML = renderOrderModal(order);
+}
+function renderOrderModal(order) {
+  const balance = getBalanceCents(order);
+  const paid = getPaidCents(order);
+  const items = (order.items || []).map(function (item) {
+    return '<div class="detail-line"><span><strong>' + escapeHtml(item.name) + (item.quantity > 1 ? " × " + item.quantity : "") + '</strong>' + (item.details ? '<small>' + escapeHtml(item.details) + '</small>' : "") + '</span></div>';
+  }).join("");
+  const paymentHistory = (order.payments || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).map(function (payment) {
+    return '<div class="payment-history-row"><span>' + escapeHtml(formatDate(payment.date, { day: "2-digit", month: "short", year: "numeric" })) + ' · ' + escapeHtml(payment.method || "Pagamento") + '</span><strong>' + formatMoney(payment.amountCents) + '</strong></div>';
+  }).join("");
+  const phone = String(order.phone || "").replace(/\D/g, "");
+  const whatsApp = phone ? '<a class="secondary-button" href="' + buildWhatsAppLink(order, phone) + '" target="_blank" rel="noopener noreferrer">' + icon("message") + ' Resumo no WhatsApp</a>' : "";
+  return '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Detalhes da encomenda</h2><p>Confira o combinado e atualize o andamento.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div>' +
+    '<div class="detail-body"><div class="detail-topline"><div class="detail-customer"><span class="customer-initials">' + escapeHtml(initials(order.customerName)) + '</span><span><h3>' + escapeHtml(order.customerName) + '</h3><p>' + (order.phone ? escapeHtml(order.phone) : "Telefone não informado") + '</p></span></div><div class="detail-status"><label class="sr-only" for="detail-status">Etapa da encomenda</label><select id="detail-status" class="field-select" data-id="' + escapeHtml(order.id) + '">' + statusOptions(order.status) + '</select></div></div>' +
+    '<div class="detail-date-card"><span class="date-tile"><small>' + escapeHtml(formatShortWeekday(order.deliveryDate)) + '</small><strong>' + fromISO(order.deliveryDate).getDate() + '</strong></span><span class="detail-date-copy"><strong>' + escapeHtml(formatFullDate(order.deliveryDate)) + '</strong><span>' + escapeHtml(order.deliveryTime || "Horário a combinar") + '</span></span></div>' +
+    '<div class="detail-section-label">Itens da encomenda</div>' + (items || '<div class="detail-line"><span><strong>Itens não informados</strong></span></div>') +
+    (order.notes ? '<div class="detail-section-label">Observações</div><div class="detail-notes">' + escapeHtml(order.notes) + '</div>' : "") +
+    '<div class="detail-section-label">Resumo do pagamento</div><div class="payment-summary"><div><small>Total</small><strong>' + formatMoney(order.totalCents) + '</strong></div><div><small>Recebido</small><strong>' + formatMoney(paid) + '</strong></div><div><small>Saldo</small><strong class="balance-strong">' + formatMoney(balance) + '</strong></div></div>' +
+    '<div class="payment-history">' + (paymentHistory || '<div class="payment-history-row"><span>Nenhum pagamento registrado</span><strong>—</strong></div>') + '</div>' +
+    (balance > 0 && order.status !== "cancelado" ? '<form class="payment-entry" id="payment-form" data-id="' + escapeHtml(order.id) + '"><div class="form-field"><label for="payment-amount">Registrar pagamento (R$)</label><input id="payment-amount" name="amount" type="number" min="0.01" max="' + (balance / 100).toFixed(2) + '" step="0.01" inputmode="decimal" placeholder="0,00" required></div><div class="form-field"><label for="payment-method-detail">Forma</label><select id="payment-method-detail" name="method"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Transferência</option></select></div><button class="primary-button" type="submit">Registrar</button></form>' : "") +
+    '<div class="detail-footer"><button class="delete-button" type="button" data-action="delete-order" data-id="' + escapeHtml(order.id) + '">' + icon("trash") + ' Excluir pedido</button><div class="detail-footer-right">' + whatsApp + '<button class="secondary-button" type="button" data-action="close-modal">Fechar</button></div></div></div></section></div>';
+}
+function buildWhatsAppLink(order, phone) {
+  const lines = ["Oi, " + order.customerName + "! Segue o resumo da sua encomenda:", orderDescription(order),
+    "Entrega: " + formatFullDate(order.deliveryDate) + (order.deliveryTime ? " às " + order.deliveryTime : ""),
+    "Total: " + formatMoney(order.totalCents), "Pago: " + formatMoney(getPaidCents(order)), "Saldo: " + formatMoney(getBalanceCents(order))];
+  return "https://wa.me/" + phone + "?text=" + encodeURIComponent(lines.join("\n"));
+}
+function closeModal() {
+  modalRoot.innerHTML = "";
+  state.openOrderId = null;
+}
+function showToast(message) {
+  const region = document.getElementById("toast-region");
+  const toast = document.createElement("div");
+  toast.className = "toast";
+  toast.innerHTML = '<span class="toast-mark">' + icon("check") + '</span><span>' + escapeHtml(message) + '</span>';
+  region.appendChild(toast);
+  window.setTimeout(function () { toast.remove(); }, 3200);
+}
+function handleOrderSubmit(form) {
+  const data = new FormData(form);
+  const totalCents = moneyInputToCents(data.get("total"));
+  const paidNowCents = moneyInputToCents(data.get("paidNow"));
+  const itemRows = Array.from(form.querySelectorAll("[data-item-editor]"));
+  const items = itemRows.map(function (row) {
+    return { name: row.querySelector('[name="itemName"]').value.trim(), quantity: Math.max(1, Number(row.querySelector('[name="itemQuantity"]').value) || 1), details: row.querySelector('[name="itemDetails"]').value.trim() };
+  }).filter(function (item) { return item.name; });
+  const validation = validateOrderDraft({
+    customerName: data.get("customerName"),
+    deliveryDate: data.get("deliveryDate"),
+    items: items,
+    totalCents: totalCents,
+    paidNowCents: paidNowCents
+  });
+  if (!validation.valid) { showToast(validation.errors[0]); return; }
+  const order = {
+    id: makeId(), customerName: data.get("customerName").trim(), phone: data.get("phone").trim(),
+    deliveryDate: data.get("deliveryDate"), deliveryTime: data.get("deliveryTime"), items: items, notes: data.get("notes").trim(),
+    totalCents: totalCents, status: data.get("status"),
+    payments: paidNowCents > 0 ? [{ id: makeId(), amountCents: paidNowCents, date: todayISO(), method: data.get("paymentMethod") }] : [],
+    createdAt: new Date().toISOString()
+  };
+  state.orders.push(order);
+  saveOrders();
+  closeModal();
+  render();
+  showToast("Encomenda salva. Está na sua agenda.");
+}
+function handlePaymentSubmit(form) {
+  const order = state.orders.find(function (item) { return item.id === form.dataset.id; });
+  if (!order) return;
+  const data = new FormData(form);
+  const amountCents = moneyInputToCents(data.get("amount"));
+  let updatedOrder;
+  try {
+    updatedOrder = recordPayment(order, { id: makeId(), amountCents: amountCents, date: todayISO(), method: data.get("method") });
+  } catch (error) {
+    showToast(error.message);
+    return;
+  }
+  state.orders = state.orders.map(function (item) {
+    return item.id === updatedOrder.id ? updatedOrder : item;
+  });
+  saveOrders();
+  openOrder(order.id);
+  render();
+  showToast("Pagamento registrado.");
+}
+function handleAction(actionElement) {
+  const action = actionElement.dataset.action;
+  if (action === "new-order") openNewOrder();
+  else if (action === "close-modal") closeModal();
+  else if (action === "open-order") openOrder(actionElement.dataset.id);
+  else if (action === "add-item") {
+    const list = document.getElementById("item-editor-list");
+    if (!list) return;
+    const nextIndex = nextItemEditorIndex;
+    nextItemEditorIndex += 1;
+    list.insertAdjacentHTML("beforeend", itemEditorRow(nextIndex));
+    list.querySelector("#item-name-" + nextIndex).focus();
+  } else if (action === "remove-item") {
+    const list = document.getElementById("item-editor-list");
+    const row = actionElement.closest("[data-item-editor]");
+    if (list && row && list.querySelectorAll("[data-item-editor]").length > 1) row.remove();
+    else if (row) showToast("A encomenda precisa ter pelo menos um item.");
+  } else if (action === "filter-status") {
+    state.statusFilter = actionElement.dataset.status;
+    content.innerHTML = renderOrders();
+  } else if (action === "select-day") {
+    state.selectedDay = actionElement.dataset.date;
+    content.innerHTML = renderSchedule();
+  } else if (action === "delete-order") {
+    const order = state.orders.find(function (item) { return item.id === actionElement.dataset.id; });
+    if (order && window.confirm("Excluir a encomenda de " + order.customerName + "? Essa ação não pode ser desfeita.")) {
+      state.orders = state.orders.filter(function (item) { return item.id !== order.id; });
+      saveOrders();
+      closeModal();
+      render();
+      showToast("Encomenda excluída.");
+    }
+  } else if (action === "show-help") showHelp();
+}
+function showHelp() {
+  modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Um jeito simples de se organizar</h2><p>Comece pela encomenda que chegou hoje.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div><div class="detail-body"><div class="detail-line"><span><strong>1. Registre o combinado</strong><small>Cliente, itens, data de entrega e valor.</small></span></div><div class="detail-line"><span><strong>2. Acompanhe a produção</strong><small>Atualize a etapa conforme o pedido avança.</small></span></div><div class="detail-line"><span><strong>3. Registre cada pagamento</strong><small>O saldo se atualiza e fica visível no pedido.</small></span></div><div class="form-divider"></div><div class="detail-notes">Os dados ficam salvos neste navegador, neste dispositivo. Use o app sempre neste navegador para consultar seus pedidos.</div><div class="modal-actions"><button class="primary-button" type="button" data-action="close-modal">Entendi</button></div></div></section></div>';
+}
+
+document.addEventListener("click", function (event) {
+  const navButton = event.target.closest("[data-view]");
+  if (navButton) { setView(navButton.dataset.view); return; }
+  const actionElement = event.target.closest("[data-action]");
+  if (actionElement) { handleAction(actionElement); return; }
+  if (event.target.id === "modal-backdrop") closeModal();
+});
+document.addEventListener("submit", function (event) {
+  if (event.target.id === "order-form") { event.preventDefault(); handleOrderSubmit(event.target); }
+  else if (event.target.id === "payment-form") { event.preventDefault(); handlePaymentSubmit(event.target); }
+});
+document.addEventListener("change", function (event) {
+  if (event.target.id === "detail-status") {
+    const order = state.orders.find(function (item) { return item.id === event.target.dataset.id; });
+    if (!order) return;
+    order.status = event.target.value;
+    saveOrders();
+    openOrder(order.id);
+    render();
+    showToast("Etapa atualizada.");
+  }
+  if (event.target.id === "sort-order") {
+    state.sortMode = event.target.value;
+    const body = document.getElementById("orders-table-body");
+    if (body) {
+      const filtered = getFilteredOrders();
+      body.innerHTML = filtered.length ? filtered.map(renderOrderTableRow).join("") : '<div class="no-results">Nenhuma encomenda encontrada.</div>';
+    }
+  }
+});
+document.addEventListener("input", function (event) {
+  if (event.target.id === "quick-search") {
+    state.searchTerm = event.target.value.trim();
+    if (state.searchTerm && state.view !== "orders") {
+      state.view = "orders";
+      state.statusFilter = "todos";
+      updateHeader();
+      content.innerHTML = renderOrders();
+      return;
+    }
+    if (state.view === "orders") content.innerHTML = renderOrders();
+  }
+});
+document.addEventListener("keydown", function (event) {
+  if (event.key === "Escape" && modalRoot.innerHTML) closeModal();
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    quickSearch.focus();
+  }
+});
+document.querySelector(".help-button").addEventListener("click", showHelp);
+render();

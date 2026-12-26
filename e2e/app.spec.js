@@ -92,6 +92,30 @@ function performanceOrders(count) {
   }));
 }
 
+function filterableLargeOrders(count) {
+  return Array.from({ length: count }, (_, index) => {
+    const category = index % 4;
+    const payments = category === 0
+      ? [{ id: "payment-" + index, amountCents: 12000, date: "2027-01-01", method: "Pix" }]
+      : category === 2
+        ? [{ id: "payment-" + index, amountCents: 3000, date: "2027-01-01", method: "Pix" }]
+        : [];
+    return {
+      id: "filter-order-" + index,
+      customerName: "Pedido grande " + index,
+      phone: "11987654321",
+      deliveryDate: "2027-01-0" + (category + 1),
+      deliveryTime: "12:00",
+      items: [{ name: "Bolo de teste", quantity: 1, details: "" }],
+      notes: "",
+      totalCents: 12000,
+      status: index % 2 === 0 ? "confirmado" : "orcamento",
+      payments,
+      createdAt: "2026-12-20T12:00:00.000Z"
+    };
+  });
+}
+
 async function uploadBackupFile(page, contents) {
   await page.locator(".help-button").click();
   const fileChooserPromise = page.waitForEvent("filechooser");
@@ -516,5 +540,28 @@ test("mede a renderização e busca em uma lista de 3000 encomendas", async ({ p
   await expect(rows.first()).toContainText("Cliente 2999");
   const filterDuration = await page.evaluate((startedAt) => performance.now() - startedAt, filterStartedAt);
   expect(filterDuration, "filtering 3000 orders should take less than 5 seconds").toBeLessThan(5_000);
+  expect(pageErrors).toEqual([]);
+});
+
+test("filtra 2000 encomendas por etapa, pagamento, data e busca pela interface", async ({ page }) => {
+  const orderCount = 2000;
+  const pageErrors = await openAppWithOrders(page, filterableLargeOrders(orderCount));
+  await page.locator('.nav-item[data-view="orders"]').click();
+  const rows = page.locator(".orders-table-row");
+  await expect(rows).toHaveCount(orderCount);
+
+  await page.getByLabel("Filtrar por etapa").selectOption("confirmado");
+  await expect(rows).toHaveCount(1000);
+
+  await page.getByLabel("Filtrar por status de pagamento").selectOption("parcial");
+  await expect(rows).toHaveCount(500);
+
+  await page.getByLabel("Data de entrega inicial").fill("2027-01-03");
+  await page.getByLabel("Data de entrega final").fill("2027-01-03");
+  await expect(rows).toHaveCount(500);
+
+  await page.getByRole("searchbox", { name: "Buscar por cliente ou telefone" }).fill("Pedido grande 1998");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Pedido grande 1998");
   expect(pageErrors).toEqual([]);
 });

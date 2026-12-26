@@ -4,7 +4,7 @@ MVP local para organizar encomendas, entregas e pagamentos de uma confeitaria.
 
 ## Iniciar
 
-Requer Node.js 20 ou superior. Na pasta do projeto, execute:
+Requer Node.js 20.19 ou superior. Na pasta do projeto, execute:
 
     npm run dev
 

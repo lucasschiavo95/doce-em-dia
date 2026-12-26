@@ -9,6 +9,9 @@
     "test": "node --test"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19.0"
+  },
+  "devDependencies": {
+    "jsdom": "^28.0.0"
   }
 }

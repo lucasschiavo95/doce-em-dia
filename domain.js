@@ -177,6 +177,20 @@ export function updateOrder(order, draft, today = todayISO()) {
   };
 }
 
+export function duplicateOrder(order, options = {}) {
+  const today = options.today || todayISO();
+  const idFactory = options.idFactory || makeId;
+  return {
+    ...order,
+    id: idFactory(),
+    deliveryDate: order.deliveryDate < today ? today : order.deliveryDate,
+    items: (order.items || []).map(function (item) { return { ...item }; }),
+    payments: [],
+    status: "orcamento",
+    createdAt: options.createdAt || new Date().toISOString()
+  };
+}
+
 export function recordPayment(order, payment) {
   const amountCents = Number(payment.amountCents);
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {

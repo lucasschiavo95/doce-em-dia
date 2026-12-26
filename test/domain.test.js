@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   addDays,
+  duplicateOrder,
   filterOrders,
   getBalanceCents,
   getPaidCents,
@@ -158,6 +159,63 @@ test("permite corrigir uma encomenda antiga sem mover a entrega para o passado",
   }, "2026-12-26");
   assert.equal(updated.customerName, "Beatriz Lima");
   assert.equal(updated.deliveryDate, "2026-12-20");
+});
+
+test("duplica os dados da encomenda sem copiar pagamentos", () => {
+  const original = {
+    id: "order-original",
+    customerName: "Camila Ribeiro",
+    phone: "11991234567",
+    deliveryDate: "2026-12-30",
+    deliveryTime: "15:00",
+    items: [{ name: "Kit festa", quantity: 1, details: "bolo e docinhos" }],
+    notes: "Retirada no ateliê",
+    totalCents: 36000,
+    status: "entregue",
+    payments: [{ id: "payment-1", amountCents: 36000, method: "Pix" }],
+    createdAt: "2026-12-20T10:00:00.000Z"
+  };
+  const originalSnapshot = structuredClone(original);
+  const copy = duplicateOrder(original, {
+    today: "2026-12-26",
+    idFactory: () => "order-copy",
+    createdAt: "2026-12-26T12:00:00.000Z"
+  });
+
+  assert.equal(copy.id, "order-copy");
+  assert.equal(copy.customerName, original.customerName);
+  assert.equal(copy.phone, original.phone);
+  assert.equal(copy.deliveryDate, original.deliveryDate);
+  assert.equal(copy.deliveryTime, original.deliveryTime);
+  assert.deepEqual(copy.items, original.items);
+  assert.notStrictEqual(copy.items, original.items);
+  assert.notStrictEqual(copy.items[0], original.items[0]);
+  assert.equal(copy.notes, original.notes);
+  assert.equal(copy.totalCents, original.totalCents);
+  assert.equal(copy.status, "orcamento");
+  assert.deepEqual(copy.payments, []);
+  assert.equal(copy.createdAt, "2026-12-26T12:00:00.000Z");
+  assert.deepEqual(original, originalSnapshot);
+});
+
+test("atualiza para hoje a data de uma encomenda duplicada que já passou", () => {
+  const copy = duplicateOrder({
+    id: "old-order",
+    customerName: "Beatriz",
+    deliveryDate: "2026-12-20",
+    items: [{ name: "Torta", quantity: 1 }],
+    totalCents: 5000,
+    status: "entregue",
+    payments: [{ amountCents: 5000 }]
+  }, {
+    today: "2026-12-26",
+    idFactory: () => "new-order",
+    createdAt: "2026-12-26T12:00:00.000Z"
+  });
+
+  assert.equal(copy.deliveryDate, "2026-12-26");
+  assert.equal(copy.status, "orcamento");
+  assert.deepEqual(copy.payments, []);
 });
 
 test("filtra encomendas por cliente, detalhes e etapa", () => {

@@ -3,6 +3,7 @@ import {
   STATUS_ORDER,
   activeOrders as getActiveOrders,
   addDays as addCalendarDays,
+  duplicateOrder,
   filterOrders,
   fromISO as parseISODate,
   getBalanceCents as calculateBalanceCents,
@@ -33,6 +34,7 @@ const ICONS = {
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 14h12l1-14M9 7V4h6v3"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
   message: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/>',
   edit: '<path d="m15 5 4 4M4 20l4-.8L19 8a2.8 2.8 0 0 0-4-4L4 15l-.8 5Z"/><path d="M13 6 18 11"/>'
 };
@@ -245,15 +247,22 @@ function renderScheduleOrder(order) {
     '<span class="schedule-order-time">' + escapeHtml(order.deliveryTime || "—") + '</span><span class="schedule-product"><strong>' + escapeHtml(order.customerName) + '</strong><small>' + escapeHtml(orderDescription(order)) + '</small></span>' +
     '<span class="schedule-money">' + formatMoney(order.totalCents) + '<small>' + (balance > 0 ? "Falta " + formatMoney(balance) : "Pago") + '</small></span><span class="status-pill ' + statusClass(order.status) + '">' + escapeHtml(STATUS_LABELS[order.status] || order.status) + '</span></button>';
 }
-function openNewOrder(order) {
-  const editing = Boolean(order);
+function openNewOrder(order, mode) {
+  state.openOrderId = null;
+  const editing = mode === "edit";
+  const duplicating = mode === "duplicate";
+  const prefilled = Boolean(order);
   const today = todayISO();
-  const date = editing ? order.deliveryDate : (state.view === "schedule" ? state.selectedDay : today);
-  const minDate = editing && order.deliveryDate < today ? order.deliveryDate : today;
-  const title = editing ? "Editar encomenda" : "Nova encomenda";
-  const intro = editing ? "Atualize os detalhes mantendo o histórico de pagamentos." : "Registre os detalhes para acompanhar a entrega e o pagamento.";
-  const orderItems = editing ? (order.items || []) : [];
-  const itemRows = editing && orderItems.length
+  const date = prefilled ? order.deliveryDate : (state.view === "schedule" ? state.selectedDay : today);
+  const minDate = prefilled && order.deliveryDate < today ? order.deliveryDate : today;
+  const title = editing ? "Editar encomenda" : duplicating ? "Duplicar encomenda" : "Nova encomenda";
+  const intro = editing
+    ? "Atualize os detalhes mantendo o histórico de pagamentos."
+    : duplicating
+      ? "Revise os detalhes e a data antes de criar a nova encomenda."
+      : "Registre os detalhes para acompanhar a entrega e o pagamento.";
+  const orderItems = prefilled ? (order.items || []) : [];
+  const itemRows = prefilled && orderItems.length
     ? orderItems.map(function (item, index) { return itemEditorRow(index, item); }).join("")
     : itemEditorRow(0);
   const receivedField = editing
@@ -262,23 +271,23 @@ function openNewOrder(order) {
   const paymentMethodField = editing ? "" :
     '<div class="form-field"><label for="payment-method">Forma do pagamento inicial</label><select id="payment-method" name="paymentMethod" class="field-select"><option value="Pix">Pix</option><option value="Dinheiro">Dinheiro</option><option value="Cartão">Cartão</option><option value="Transferência">Transferência</option></select></div>';
   const editAttribute = editing ? ' data-edit-id="' + escapeHtml(order.id) + '"' : "";
-  const totalValue = editing ? (Number(order.totalCents) / 100).toFixed(2) : "";
-  const noteValue = editing ? escapeHtml(order.notes || "") : "";
-  nextItemEditorIndex = editing && orderItems.length ? orderItems.length : 1;
+  const totalValue = prefilled ? (Number(order.totalCents) / 100).toFixed(2) : "";
+  const noteValue = prefilled ? escapeHtml(order.notes || "") : "";
+  nextItemEditorIndex = prefilled && orderItems.length ? orderItems.length : 1;
   modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">' + title + '</h2><p>' + intro + '</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div>' +
     '<form class="order-form" id="order-form"' + editAttribute + '><div class="form-section"><div class="form-section-title">Cliente e entrega</div><div class="form-grid">' +
-    '<div class="form-field"><label for="customer-name">Nome do cliente</label><input id="customer-name" name="customerName" required maxlength="80" placeholder="Ex.: Ana Souza" value="' + (editing ? escapeHtml(order.customerName) : "") + '"></div>' +
-    '<div class="form-field"><label for="customer-phone">WhatsApp</label><input id="customer-phone" name="phone" type="tel" maxlength="25" placeholder="(11) 99999-9999" value="' + (editing ? escapeHtml(order.phone || "") : "") + '"></div>' +
+    '<div class="form-field"><label for="customer-name">Nome do cliente</label><input id="customer-name" name="customerName" required maxlength="80" placeholder="Ex.: Ana Souza" value="' + (prefilled ? escapeHtml(order.customerName) : "") + '"></div>' +
+    '<div class="form-field"><label for="customer-phone">WhatsApp</label><input id="customer-phone" name="phone" type="tel" maxlength="25" placeholder="(11) 99999-9999" value="' + (prefilled ? escapeHtml(order.phone || "") : "") + '"></div>' +
     '<div class="form-field"><label for="delivery-date">Data de entrega</label><input id="delivery-date" name="deliveryDate" type="date" min="' + minDate + '" value="' + date + '" required></div>' +
-    '<div class="form-field"><label for="delivery-time">Horário <span class="field-hint">(opcional)</span></label><input id="delivery-time" name="deliveryTime" type="time" value="' + (editing ? escapeHtml(order.deliveryTime || "") : "") + '"></div></div></div>' +
+    '<div class="form-field"><label for="delivery-time">Horário <span class="field-hint">(opcional)</span></label><input id="delivery-time" name="deliveryTime" type="time" value="' + (prefilled ? escapeHtml(order.deliveryTime || "") : "") + '"></div></div></div>' +
     '<div class="form-section"><div class="form-section-title"><span>O que foi pedido</span><span class="field-hint">Adicione um ou mais itens</span></div><div id="item-editor-list">' + itemRows + '</div><button class="add-item-button" type="button" data-action="add-item">' + icon("plus") + ' Adicionar item</button></div>' +
     '<div class="form-section"><div class="form-section-title">Valor e andamento</div><div class="form-grid">' +
     '<div class="form-field"><label for="order-total">Valor total (R$)</label><input id="order-total" name="total" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="0,00" value="' + totalValue + '"></div>' +
     receivedField +
-    '<div class="form-field"><label for="order-status">Etapa</label><select id="order-status" name="status" class="field-select">' + statusOptions(editing ? order.status : "confirmado") + '</select></div>' +
+    '<div class="form-field"><label for="order-status">Etapa</label><select id="order-status" name="status" class="field-select">' + statusOptions(editing ? order.status : duplicating ? "orcamento" : "confirmado") + '</select></div>' +
     paymentMethodField +
     '<div class="form-field full"><label for="order-notes">Observações <span class="field-hint">(opcional)</span></label><textarea id="order-notes" name="notes" maxlength="500" placeholder="Detalhes de decoração, retirada ou recado no bolo...">' + noteValue + '</textarea></div></div></div>' +
-    '<div class="modal-actions"><button class="secondary-button" type="button" data-action="close-modal">Cancelar</button><button class="primary-button" type="submit">' + icon("check") + (editing ? " Salvar alterações" : " Salvar encomenda") + '</button></div></form></section></div>';
+    '<div class="modal-actions"><button class="secondary-button" type="button" data-action="close-modal">Cancelar</button><button class="primary-button" type="submit">' + icon("check") + (editing ? " Salvar alterações" : duplicating ? " Criar cópia" : " Salvar encomenda") + '</button></div></form></section></div>';
   const firstInput = document.getElementById("customer-name");
   if (firstInput) firstInput.focus();
 }
@@ -319,7 +328,7 @@ function renderOrderModal(order) {
     '<div class="detail-section-label">Resumo do pagamento</div><div class="payment-summary"><div><small>Total</small><strong>' + formatMoney(order.totalCents) + '</strong></div><div><small>Recebido</small><strong>' + formatMoney(paid) + '</strong></div><div><small>Saldo</small><strong class="balance-strong">' + formatMoney(balance) + '</strong></div></div>' +
     '<div class="payment-history">' + (paymentHistory || '<div class="payment-history-row"><span>Nenhum pagamento registrado</span><strong>—</strong></div>') + '</div>' +
     (balance > 0 && order.status !== "cancelado" ? '<form class="payment-entry" id="payment-form" data-id="' + escapeHtml(order.id) + '"><div class="form-field"><label for="payment-amount">Registrar pagamento (R$)</label><input id="payment-amount" name="amount" type="number" min="0.01" max="' + (balance / 100).toFixed(2) + '" step="0.01" inputmode="decimal" placeholder="0,00" required></div><div class="form-field"><label for="payment-method-detail">Forma</label><select id="payment-method-detail" name="method"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Transferência</option></select></div><button class="primary-button" type="submit">Registrar</button></form>' : "") +
-    '<div class="detail-footer"><button class="delete-button" type="button" data-action="delete-order" data-id="' + escapeHtml(order.id) + '">' + icon("trash") + ' Excluir pedido</button><div class="detail-footer-right"><button class="secondary-button" type="button" data-action="edit-order" data-id="' + escapeHtml(order.id) + '">' + icon("edit") + ' Editar</button>' + whatsApp + '<button class="secondary-button" type="button" data-action="close-modal">Fechar</button></div></div></div></section></div>';
+    '<div class="detail-footer"><button class="delete-button" type="button" data-action="delete-order" data-id="' + escapeHtml(order.id) + '">' + icon("trash") + ' Excluir pedido</button><div class="detail-footer-right"><button class="secondary-button" type="button" data-action="duplicate-order" data-id="' + escapeHtml(order.id) + '">' + icon("copy") + ' Duplicar</button><button class="secondary-button" type="button" data-action="edit-order" data-id="' + escapeHtml(order.id) + '">' + icon("edit") + ' Editar</button>' + whatsApp + '<button class="secondary-button" type="button" data-action="close-modal">Fechar</button></div></div></div></section></div>';
 }
 function buildWhatsAppLink(order, phone) {
   const lines = ["Oi, " + order.customerName + "! Segue o resumo da sua encomenda:", orderDescription(order),
@@ -423,7 +432,10 @@ function handleAction(actionElement) {
   else if (action === "open-order") openOrder(actionElement.dataset.id);
   else if (action === "edit-order") {
     const order = state.orders.find(function (item) { return item.id === actionElement.dataset.id; });
-    if (order) openNewOrder(order);
+    if (order) openNewOrder(order, "edit");
+  } else if (action === "duplicate-order") {
+    const order = state.orders.find(function (item) { return item.id === actionElement.dataset.id; });
+    if (order) openNewOrder(duplicateOrder(order), "duplicate");
   }
   else if (action === "add-item") {
     const list = document.getElementById("item-editor-list");

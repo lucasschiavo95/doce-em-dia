@@ -76,6 +76,15 @@ function backupOrder(overrides = {}) {
   };
 }
 
+function largeBackupOrders(count) {
+  const notes = ("Conferir os detalhes da decoração e confirmar a embalagem. ").repeat(25);
+  return Array.from({ length: count }, (_, index) => backupOrder({
+    id: "large-order-" + index,
+    customerName: "Cliente " + index,
+    notes
+  }));
+}
+
 function performanceOrders(count) {
   return Array.from({ length: count }, (_, index) => ({
     id: "performance-order-" + index,
@@ -190,6 +199,40 @@ test("baixa uma cópia JSON com as encomendas salvas", async ({ page }) => {
   expect(pageErrors).toEqual([]);
 });
 
+test("exporta uma cópia vazia quando não há encomendas", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, []);
+  await page.locator(".help-button").click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar cópia" }).click();
+  const download = await downloadPromise;
+  const backup = JSON.parse(await readFile(await download.path(), "utf8"));
+
+  expect(backup).toMatchObject({ format: "doce-em-dia-backup", version: 1, orders: [] });
+  expect(pageErrors).toEqual([]);
+});
+
+test("exporta todas as encomendas em uma cópia grande", async ({ page }) => {
+  const orders = largeBackupOrders(1000);
+  orders[500].payments = [{ id: "large-payment-500", amountCents: 4000, date: "2026-12-20", method: "Pix" }];
+  const pageErrors = await openAppWithOrders(page, orders);
+  await page.locator(".help-button").click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar cópia" }).click();
+  const download = await downloadPromise;
+  const contents = await readFile(await download.path(), "utf8");
+  const backup = JSON.parse(contents);
+
+  expect(Buffer.byteLength(contents)).toBeGreaterThan(1_000_000);
+  expect(backup).toMatchObject({ format: "doce-em-dia-backup", version: 1 });
+  expect(backup.orders).toHaveLength(1000);
+  expect(backup.orders[0]).toEqual(orders[0]);
+  expect(backup.orders[500]).toEqual(orders[500]);
+  expect(backup.orders[999]).toEqual(orders[999]);
+  expect(pageErrors).toEqual([]);
+});
+
 test("restaura uma cópia confirmada e substitui as encomendas atuais", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "before-restore" })]);
   await page.locator(".help-button").click();
@@ -212,11 +255,7 @@ test("restaura uma cópia confirmada e substitui as encomendas atuais", async ({
 
 test("restaura uma cópia grande sem perder encomendas", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "before-large-restore" })]);
-  const largeOrders = Array.from({ length: 1000 }, (_, index) => backupOrder({
-    id: "large-order-" + index,
-    customerName: "Cliente " + index,
-    notes: ("Conferir os detalhes da decoração e confirmar a embalagem. ").repeat(25)
-  }));
+  const largeOrders = largeBackupOrders(1000);
   const contents = backupFile(largeOrders);
   expect(Buffer.byteLength(contents)).toBeGreaterThan(1_000_000);
 
@@ -246,7 +285,7 @@ test("restaura uma cópia grande sem perder encomendas", async ({ page }) => {
     count: 1000,
     firstId: "large-order-0",
     lastId: "large-order-999",
-    notesLength: ("Conferir os detalhes da decoração e confirmar a embalagem. ").repeat(25).length
+    notesLength: largeOrders[0].notes.length
   });
   expect(pageErrors).toEqual([]);
 });

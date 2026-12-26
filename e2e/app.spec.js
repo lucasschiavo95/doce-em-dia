@@ -251,6 +251,56 @@ test("restaura uma cópia grande sem perder encomendas", async ({ page }) => {
   expect(pageErrors).toEqual([]);
 });
 
+test("recupera uma cópia exportada em um navegador com dados locais corrompidos", async ({ page, browser }) => {
+  const sourceOrders = [
+    backupOrder({
+      id: "recovery-order-1",
+      customerName: "Ana Recuperada",
+      payments: [{ id: "recovery-payment", amountCents: 4000, date: "2026-12-20", method: "Pix" }]
+    }),
+    backupOrder({ id: "recovery-order-2", customerName: "Bia Recuperada" })
+  ];
+  const sourcePageErrors = await openAppWithOrders(page, sourceOrders);
+  await page.locator(".help-button").click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar cópia" }).click();
+  const download = await downloadPromise;
+  const backupContents = await readFile(await download.path(), "utf8");
+
+  const recoveryContext = await browser.newContext();
+  try {
+    const recoveryPage = await recoveryContext.newPage();
+    const recoveryPageErrors = [];
+    recoveryPage.on("pageerror", (error) => recoveryPageErrors.push(error.message));
+    await recoveryPage.addInitScript((key) => {
+      window.localStorage.setItem(key, "{ dados corrompidos");
+    }, storageKey);
+    await recoveryPage.goto("/");
+
+    const fallbackOrders = await recoveryPage.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+    expect(fallbackOrders).toHaveLength(5);
+    await recoveryPage.locator(".help-button").click();
+    const fileChooserPromise = recoveryPage.waitForEvent("filechooser");
+    await recoveryPage.getByRole("button", { name: "Restaurar cópia" }).click();
+    const fileChooser = await fileChooserPromise;
+    recoveryPage.once("dialog", (dialog) => dialog.accept());
+    await fileChooser.setFiles({
+      name: download.suggestedFilename(),
+      mimeType: "application/json",
+      buffer: Buffer.from(backupContents)
+    });
+
+    await expect(recoveryPage.getByRole("dialog")).toHaveCount(0);
+    await expect(recoveryPage.locator(".toast")).toContainText("Cópia restaurada. 2 encomendas carregadas.");
+    const restoredOrders = await recoveryPage.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+    expect(restoredOrders).toEqual(sourceOrders);
+    expect(sourcePageErrors).toEqual([]);
+    expect(recoveryPageErrors).toEqual([]);
+  } finally {
+    await recoveryContext.close();
+  }
+});
+
 test("mantém as encomendas atuais quando a restauração é cancelada", async ({ page }) => {
   const existing = [overdueOrder({ id: "keep-on-cancel" })];
   const pageErrors = await openAppWithOrders(page, existing);

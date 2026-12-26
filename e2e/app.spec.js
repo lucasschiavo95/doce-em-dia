@@ -12,6 +12,13 @@ async function openAppWithOrders(page, orders) {
   return pageErrors;
 }
 
+async function openFreshApp(page) {
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto("/");
+  return pageErrors;
+}
+
 function overdueOrder(overrides = {}) {
   return {
     id: "overdue-order",
@@ -26,6 +33,32 @@ function overdueOrder(overrides = {}) {
     ...overrides
   };
 }
+
+test("guia uma pessoa nova pelos exemplos e pela navegação móvel", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pageErrors = await openFreshApp(page);
+
+  await expect(page.getByRole("heading", { name: "Seu ateliê, em ordem." })).toBeVisible();
+  await expect(page.locator(".mobile-nav")).toBeVisible();
+  const initialOrders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(initialOrders).toHaveLength(5);
+
+  const helpButton = page.getByRole("button", { name: "Ajuda" });
+  await helpButton.click();
+  const helpDialog = page.getByRole("dialog", { name: "Um jeito simples de se organizar" });
+  await expect(helpDialog).toBeVisible();
+  await expect(helpDialog.getByText(/pedidos de exemplo/i)).toBeVisible();
+  await expect(helpDialog.getByText(/salvos neste navegador/i)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(helpDialog).toHaveCount(0);
+  await expect(helpButton).toBeFocused();
+
+  await page.getByRole("button", { name: "Pedidos" }).click();
+  await expect(page.getByRole("heading", { name: "Encomendas" })).toBeVisible();
+  await page.getByRole("button", { name: "Agenda" }).click();
+  await expect(page.getByRole("heading", { name: "Sua semana" })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
 
 async function openOrderDetails(page, customerName) {
   await page.locator(".overdue-row").filter({ hasText: customerName }).click();

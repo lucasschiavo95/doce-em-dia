@@ -218,14 +218,44 @@ test("atualiza para hoje a data de uma encomenda duplicada que já passou", () =
   assert.deepEqual(copy.payments, []);
 });
 
-test("filtra encomendas por cliente, detalhes e etapa", () => {
+test("filtra encomendas por cliente e detalhes", () => {
   const orders = [
     { id: "1", customerName: "Ágata Lima", status: "confirmado", deliveryDate: "2026-12-29", items: [{ name: "Bolo de limão", details: "merengue" }] },
     { id: "2", customerName: "Bruna Reis", status: "pronto", deliveryDate: "2026-12-27", items: [{ name: "Torta", details: "morango" }] }
   ];
   assert.deepEqual(filterOrders(orders, { searchTerm: "ÁGATA" }).map((order) => order.id), ["1"]);
   assert.deepEqual(filterOrders(orders, { searchTerm: "merengue" }).map((order) => order.id), ["1"]);
-  assert.deepEqual(filterOrders(orders, { statusFilter: "pronto" }).map((order) => order.id), ["2"]);
+});
+
+test("filtra por todas as etapas e combina etapa com data e busca", () => {
+  const orders = [
+    { id: "quote", status: "orcamento", customerName: "Ana", deliveryDate: "2026-12-27", items: [{ name: "Bolo" }] },
+    { id: "confirmed", status: "confirmado", customerName: "Ana", deliveryDate: "2026-12-28", items: [{ name: "Bolo" }] },
+    { id: "production", status: "em-producao", customerName: "Ana", deliveryDate: "2026-12-29", items: [{ name: "Bolo" }] },
+    { id: "ready", status: "pronto", customerName: "Ana", deliveryDate: "2026-12-30", items: [{ name: "Bolo" }] },
+    { id: "delivered", status: "entregue", customerName: "Ana", deliveryDate: "2026-12-31", items: [{ name: "Bolo" }] },
+    { id: "cancelled", status: "cancelado", customerName: "Ana", deliveryDate: "2027-01-01", items: [{ name: "Bolo" }] }
+  ];
+
+  const stages = [
+    ["orcamento", "quote"],
+    ["confirmado", "confirmed"],
+    ["em-producao", "production"],
+    ["pronto", "ready"],
+    ["entregue", "delivered"],
+    ["cancelado", "cancelled"]
+  ];
+
+  for (const [statusFilter, expectedId] of stages) {
+    assert.deepEqual(filterOrders(orders, { statusFilter }).map((order) => order.id), [expectedId]);
+  }
+  assert.equal(filterOrders(orders).length, stages.length);
+  assert.deepEqual(filterOrders(orders, {
+    statusFilter: "pronto",
+    deliveryFrom: "2026-12-29",
+    deliveryTo: "2026-12-30",
+    searchTerm: "ana"
+  }).map((order) => order.id), ["ready"]);
 });
 
 test("busca telefone com ou sem formatação e aceita trechos do número", () => {

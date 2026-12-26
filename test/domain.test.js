@@ -286,6 +286,26 @@ test("filtra encomendas por intervalo de entrega inclusivo", () => {
   assert.deepEqual(filterOrders(orders, { deliveryFrom: "2026-12-31", deliveryTo: "2026-12-28" }), []);
 });
 
+test("filtra por pagamento pendente, parcial ou pago", () => {
+  const orders = [
+    { id: "pending", customerName: "Ana", status: "confirmado", deliveryDate: "2026-12-28", totalCents: 10000, payments: [] },
+    { id: "partial", customerName: "Ana", status: "pronto", deliveryDate: "2026-12-29", totalCents: 10000, payments: [{ amountCents: 3000 }] },
+    { id: "paid", customerName: "Ana", status: "pronto", deliveryDate: "2026-12-30", totalCents: 10000, payments: [{ amountCents: 10000 }] }
+  ];
+
+  assert.equal(filterOrders(orders).length, 3);
+  assert.deepEqual(filterOrders(orders, { paymentFilter: "pendente" }).map((order) => order.id), ["pending"]);
+  assert.deepEqual(filterOrders(orders, { paymentFilter: "parcial" }).map((order) => order.id), ["partial"]);
+  assert.deepEqual(filterOrders(orders, { paymentFilter: "pago" }).map((order) => order.id), ["paid"]);
+  assert.deepEqual(filterOrders(orders, {
+    paymentFilter: "parcial",
+    statusFilter: "pronto",
+    deliveryFrom: "2026-12-29",
+    deliveryTo: "2026-12-30",
+    searchTerm: "ana"
+  }).map((order) => order.id), ["partial"]);
+});
+
 test("ordena a lista por data, criação ou valor", () => {
   const orders = [
     { id: "a", deliveryDate: "2026-12-30", totalCents: 3000, createdAt: "2026-12-25T10:00:00Z" },

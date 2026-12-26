@@ -55,6 +55,7 @@ const state = {
   orders: loadStoredOrders(browserStorage),
   searchTerm: "",
   statusFilter: "todos",
+  paymentFilter: "todos",
   sortMode: "date",
   deliveryFrom: "",
   deliveryTo: "",
@@ -207,7 +208,7 @@ function renderEmptyState(title, description, iconName) {
 }
 function renderOrders() {
   const orders = getFilteredOrders();
-  const hasFilters = state.searchTerm || state.statusFilter !== "todos" || state.deliveryFrom || state.deliveryTo;
+  const hasFilters = state.searchTerm || state.statusFilter !== "todos" || state.paymentFilter !== "todos" || state.deliveryFrom || state.deliveryTo;
   const rows = orders.length ? orders.map(renderOrderTableRow).join("") : '<div class="no-results">' + (hasFilters ? "Nenhuma encomenda corresponde aos filtros." : "Nenhuma encomenda cadastrada.") + '</div>';
   const clearDateButton = state.deliveryFrom || state.deliveryTo
     ? '<button class="delivery-filter-clear" type="button" data-action="clear-delivery-dates">Limpar</button>'
@@ -217,6 +218,12 @@ function renderOrders() {
     '<label class="toolbar-select"><span>Etapa</span><select class="sort-select" id="status-filter" aria-label="Filtrar por etapa">' +
     '<option value="todos"' + (state.statusFilter === "todos" ? " selected" : "") + '>Todas as etapas</option>' +
     STATUS_ORDER.map(function (status) { return '<option value="' + status + '"' + (state.statusFilter === status ? " selected" : "") + '>' + STATUS_LABELS[status] + '</option>'; }).join("") +
+    '</select></label>' +
+    '<label class="toolbar-select"><span>Pagamento</span><select class="sort-select" id="payment-filter" aria-label="Filtrar por status de pagamento">' +
+    '<option value="todos"' + (state.paymentFilter === "todos" ? " selected" : "") + '>Todos</option>' +
+    '<option value="pendente"' + (state.paymentFilter === "pendente" ? " selected" : "") + '>Pendente</option>' +
+    '<option value="parcial"' + (state.paymentFilter === "parcial" ? " selected" : "") + '>Parcial</option>' +
+    '<option value="pago"' + (state.paymentFilter === "pago" ? " selected" : "") + '>Pago</option>' +
     '</select></label>' +
     '<label class="toolbar-select"><span>Ordenar</span><select class="sort-select" id="sort-order" aria-label="Ordenar encomendas"><option value="date"' + (state.sortMode === "date" ? " selected" : "") + '>Entrega mais próxima</option><option value="newest"' + (state.sortMode === "newest" ? " selected" : "") + '>Mais recentes</option><option value="value"' + (state.sortMode === "value" ? " selected" : "") + '>Maior valor</option></select></label></div>' +
     '<div class="delivery-date-filter"><span class="delivery-filter-label">Data de entrega</span><label class="delivery-date-field"><span>De</span><input id="delivery-from" type="date" value="' + escapeHtml(state.deliveryFrom) + '" aria-label="Data de entrega inicial"></label><label class="delivery-date-field"><span>Até</span><input id="delivery-to" type="date" value="' + escapeHtml(state.deliveryTo) + '" aria-label="Data de entrega final"></label>' + clearDateButton + '</div></div>' +
@@ -494,6 +501,10 @@ document.addEventListener("submit", function (event) {
 document.addEventListener("change", function (event) {
   if (event.target.id === "status-filter") {
     state.statusFilter = event.target.value;
+    content.innerHTML = renderOrders();
+  }
+  if (event.target.id === "payment-filter") {
+    state.paymentFilter = event.target.value;
     content.innerHTML = renderOrders();
   }
   if (event.target.id === "delivery-from" || event.target.id === "delivery-to") {

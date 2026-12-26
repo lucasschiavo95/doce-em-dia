@@ -144,7 +144,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .page-heading h2, .schedule-title h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 27px; letter-spacing: -.6px; }
 .page-heading p, .schedule-title p { margin: 6px 0 0; color: var(--muted); font-size: 10.5px; }
 .orders-toolbar { display: grid; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-.orders-toolbar-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.orders-toolbar-main { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .toolbar-select { display: inline-flex; align-items: center; gap: 7px; color: #89877e; font-size: 9px; font-weight: 700; }
 .toolbar-select .sort-select { min-width: 150px; }
 .delivery-date-filter { display: flex; align-items: center; gap: 8px; padding-top: 9px; border-top: 1px solid #f1efe9; }

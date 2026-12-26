@@ -114,18 +114,20 @@ function matchesSearch(order, term) {
 
 export function filterOrders(orders, options = {}) {
   const statusFilter = options.statusFilter || "todos";
+  const paymentFilter = options.paymentFilter || "todos";
   const searchTerm = String(options.searchTerm || "").trim();
   const sortMode = options.sortMode || "date";
   const deliveryFrom = String(options.deliveryFrom || "");
   const deliveryTo = String(options.deliveryTo || "");
   const filtered = orders.filter(function (order) {
     const statusMatches = statusFilter === "todos" || order.status === statusFilter;
+    const paymentMatches = paymentFilter === "todos" || paymentLabel(order).toLowerCase() === paymentFilter;
     const deliveryDate = String(order.deliveryDate || "");
     const hasDateFilter = Boolean(deliveryFrom || deliveryTo);
     const dateMatches = !hasDateFilter || (Boolean(deliveryDate)
       && (!deliveryFrom || deliveryDate >= deliveryFrom)
       && (!deliveryTo || deliveryDate <= deliveryTo));
-    return statusMatches && dateMatches && matchesSearch(order, searchTerm);
+    return statusMatches && paymentMatches && dateMatches && matchesSearch(order, searchTerm);
   });
   return sortForTable(filtered, sortMode);
 }

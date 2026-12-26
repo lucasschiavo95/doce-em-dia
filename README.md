@@ -34,4 +34,10 @@ O app não usa dependências externas. As encomendas são salvas no armazenament
 
 Execute a suíte automatizada com npm test.
 
+## Testes no GitHub Actions
+
+O workflow [tests.yml](./.github/workflows/tests.yml) executa os testes automaticamente a cada push. Ele configura o Node.js, instala as dependências com `npm ci` e roda `npm test`.
+
+Para acompanhar o resultado, abra a aba [Actions](https://github.com/lucasschiavo95/doce-em-dia/actions/workflows/tests.yml) do repositório e selecione a execução mais recente. Uma execução verde indica que os testes passaram; se falhar, abra a etapa **Rodar testes** para ver a saída.
+
 O escopo está descrito em [MVP-confeitaria.md](./MVP-confeitaria.md).

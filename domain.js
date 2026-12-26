@@ -63,6 +63,29 @@ export function orderDescription(order) {
   }).join(", ");
 }
 
+export function normalizeWhatsAppPhone(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (digits.length === 10 || digits.length === 11) return "55" + digits;
+  return digits.length >= 12 && digits.length <= 15 ? digits : "";
+}
+
+export function buildWhatsAppLink(phone, message) {
+  const normalizedPhone = normalizeWhatsAppPhone(phone);
+  return normalizedPhone
+    ? "https://wa.me/" + normalizedPhone + "?text=" + encodeURIComponent(String(message || ""))
+    : "";
+}
+
+export function buildOverdueWhatsAppMessage(order) {
+  const customerName = String(order.customerName || "").trim();
+  const items = orderDescription(order) || "sua encomenda";
+  const deliveryDate = order.deliveryDate
+    ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }).format(fromISO(order.deliveryDate))
+    : "a data combinada";
+  const deliveryTime = order.deliveryTime ? " às " + order.deliveryTime : "";
+  return "Oi" + (customerName ? ", " + customerName : "") + "! Tudo bem? A entrega de " + items + " estava prevista para " + deliveryDate + deliveryTime + ". Podemos combinar uma nova data? Me avise por aqui, por favor.";
+}
+
 export function makeId() {
   if (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function") {
     return globalThis.crypto.randomUUID();

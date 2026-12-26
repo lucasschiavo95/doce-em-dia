@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   addDays,
+  buildOverdueWhatsAppMessage,
+  buildWhatsAppLink,
   duplicateOrder,
   filterOrders,
   getOverdueOrders,
@@ -9,6 +11,7 @@ import {
   getPaidCents,
   isOrderOverdue,
   moneyInputToCents,
+  normalizeWhatsAppPhone,
   paymentLabel,
   recordPayment,
   updateOrder,
@@ -326,6 +329,35 @@ test("sinaliza encomendas abertas com data de entrega passada", () => {
   assert.equal(isOrderOverdue(orders[3], "2026-12-26"), false);
   assert.equal(isOrderOverdue(orders[6], "2026-12-26"), false);
   assert.equal(isOrderOverdue(orders[8], "2026-12-26"), false);
+});
+
+test("prepara mensagem de WhatsApp com cliente, itens e data da encomenda atrasada", () => {
+  const message = buildOverdueWhatsAppMessage({
+    customerName: "Ana Souza",
+    deliveryDate: "2026-12-20",
+    deliveryTime: "14:30",
+    items: [{ name: "Bolo de chocolate", quantity: 2 }]
+  });
+
+  assert.equal(message, "Oi, Ana Souza! Tudo bem? A entrega de 2× Bolo de chocolate estava prevista para 20/12/2026 às 14:30. Podemos combinar uma nova data? Me avise por aqui, por favor.");
+});
+
+test("normaliza telefone brasileiro para WhatsApp e preserva número internacional com DDI", () => {
+  assert.equal(normalizeWhatsAppPhone("(11) 98765-4321"), "5511987654321");
+  assert.equal(normalizeWhatsAppPhone("+55 11 98765-4321"), "5511987654321");
+  assert.equal(normalizeWhatsAppPhone(""), "");
+  assert.equal(normalizeWhatsAppPhone("12345"), "");
+});
+
+test("monta link wa.me com mensagem codificada e não cria link sem telefone válido", () => {
+  const message = "Oi, Ana! Podemos combinar uma nova data?";
+  const link = buildWhatsAppLink("(11) 98765-4321", message);
+  const url = new URL(link);
+
+  assert.equal(url.hostname, "wa.me");
+  assert.equal(url.pathname, "/5511987654321");
+  assert.equal(url.searchParams.get("text"), message);
+  assert.equal(buildWhatsAppLink("123", message), "");
 });
 
 test("ordena a lista por data, criação ou valor", () => {

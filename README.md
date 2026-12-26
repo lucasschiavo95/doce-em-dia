@@ -21,6 +21,7 @@ O app não usa dependências externas. As encomendas são salvas no armazenament
 - Agenda semanal e filtros por etapa, status de pagamento e período de entrega.
 - Busca por nome do cliente ou número de telefone.
 - Alertas no app para encomendas com entrega atrasada.
+- Atalho para preparar um aviso de atraso no WhatsApp do cliente.
 - Registro de pagamentos e cálculo automático do saldo.
 - Resumo da encomenda preparado para compartilhar pelo WhatsApp.
 

@@ -3,6 +3,8 @@ import {
   STATUS_ORDER,
   activeOrders as getActiveOrders,
   addDays as addCalendarDays,
+  buildOverdueWhatsAppMessage,
+  buildWhatsAppLink as createWhatsAppLink,
   duplicateOrder,
   filterOrders,
   fromISO as parseISODate,
@@ -355,8 +357,8 @@ function renderOrderModal(order) {
   const paymentHistory = (order.payments || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).map(function (payment) {
     return '<div class="payment-history-row"><span>' + escapeHtml(formatDate(payment.date, { day: "2-digit", month: "short", year: "numeric" })) + ' · ' + escapeHtml(payment.method || "Pagamento") + '</span><strong>' + formatMoney(payment.amountCents) + '</strong></div>';
   }).join("");
-  const phone = String(order.phone || "").replace(/\D/g, "");
-  const whatsApp = phone ? '<a class="secondary-button" href="' + buildWhatsAppLink(order, phone) + '" target="_blank" rel="noopener noreferrer">' + icon("message") + ' Resumo no WhatsApp</a>' : "";
+  const whatsAppLink = buildOrderSummaryWhatsAppLink(order);
+  const whatsApp = whatsAppLink ? '<a class="secondary-button" href="' + whatsAppLink + '" target="_blank" rel="noopener noreferrer">' + icon("message") + ' Resumo no WhatsApp</a>' : "";
   return '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Detalhes da encomenda</h2><p>Confira o combinado e atualize o andamento.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div>' +
     '<div class="detail-body"><div class="detail-topline"><div class="detail-customer"><span class="customer-initials">' + escapeHtml(initials(order.customerName)) + '</span><span><h3>' + escapeHtml(order.customerName) + '</h3><p>' + (order.phone ? escapeHtml(order.phone) : "Telefone não informado") + '</p></span></div><div class="detail-status"><label class="sr-only" for="detail-status">Etapa da encomenda</label><select id="detail-status" class="field-select" data-id="' + escapeHtml(order.id) + '">' + statusOptions(order.status) + '</select></div></div>' +
     '<div class="detail-date-card"><span class="date-tile"><small>' + escapeHtml(formatShortWeekday(order.deliveryDate)) + '</small><strong>' + fromISO(order.deliveryDate).getDate() + '</strong></span><span class="detail-date-copy"><strong>' + escapeHtml(formatFullDate(order.deliveryDate)) + '</strong><span>' + escapeHtml(order.deliveryTime || "Horário a combinar") + '</span></span></div>' +
@@ -367,11 +369,11 @@ function renderOrderModal(order) {
     (balance > 0 && order.status !== "cancelado" ? '<form class="payment-entry" id="payment-form" data-id="' + escapeHtml(order.id) + '"><div class="form-field"><label for="payment-amount">Registrar pagamento (R$)</label><input id="payment-amount" name="amount" type="number" min="0.01" max="' + (balance / 100).toFixed(2) + '" step="0.01" inputmode="decimal" placeholder="0,00" required></div><div class="form-field"><label for="payment-method-detail">Forma</label><select id="payment-method-detail" name="method"><option>Pix</option><option>Dinheiro</option><option>Cartão</option><option>Transferência</option></select></div><button class="primary-button" type="submit">Registrar</button></form>' : "") +
     '<div class="detail-footer"><button class="delete-button" type="button" data-action="delete-order" data-id="' + escapeHtml(order.id) + '">' + icon("trash") + ' Excluir pedido</button><div class="detail-footer-right"><button class="secondary-button" type="button" data-action="duplicate-order" data-id="' + escapeHtml(order.id) + '">' + icon("copy") + ' Duplicar</button><button class="secondary-button" type="button" data-action="edit-order" data-id="' + escapeHtml(order.id) + '">' + icon("edit") + ' Editar</button>' + whatsApp + '<button class="secondary-button" type="button" data-action="close-modal">Fechar</button></div></div></div></section></div>';
 }
-function buildWhatsAppLink(order, phone) {
+function buildOrderSummaryWhatsAppLink(order) {
   const lines = ["Oi, " + order.customerName + "! Segue o resumo da sua encomenda:", orderDescription(order),
     "Entrega: " + formatFullDate(order.deliveryDate) + (order.deliveryTime ? " às " + order.deliveryTime : ""),
     "Total: " + formatMoney(order.totalCents), "Pago: " + formatMoney(getPaidCents(order)), "Saldo: " + formatMoney(getBalanceCents(order))];
-  return "https://wa.me/" + phone + "?text=" + encodeURIComponent(lines.join("\n"));
+  return createWhatsAppLink(order.phone, lines.join("\n"));
 }
 function closeModal() {
   modalRoot.innerHTML = "";
@@ -509,7 +511,11 @@ function showOverdueNotifications() {
   const overdue = getOverdueOrders(state.orders);
   const notificationRows = overdue.length
     ? overdue.map(function (order) {
-        return '<button class="overdue-notification" type="button" data-action="open-order" data-id="' + escapeHtml(order.id) + '"><span class="overdue-mark">' + icon("clock") + '</span><span class="overdue-copy"><strong>' + escapeHtml(order.customerName) + '</strong><small>' + escapeHtml(orderDescription(order)) + '</small></span><span class="overdue-notification-date"><strong>' + escapeHtml(formatDate(order.deliveryDate, { day: "2-digit", month: "short" })) + '</strong><small>' + escapeHtml(STATUS_LABELS[order.status]) + '</small></span>' + icon("chevron", "overdue-chevron") + '</button>';
+        const whatsAppLink = createWhatsAppLink(order.phone, buildOverdueWhatsAppMessage(order));
+        const whatsAppAction = whatsAppLink
+          ? '<a class="secondary-button overdue-whatsapp-button" href="' + whatsAppLink + '" target="_blank" rel="noopener noreferrer" aria-label="Preparar mensagem de atraso para ' + escapeHtml(order.customerName) + ' no WhatsApp">' + icon("message") + ' Avisar</a>'
+          : '<span class="overdue-whatsapp-disabled" title="Cadastre um telefone para preparar a mensagem">Sem telefone</span>';
+        return '<div class="overdue-notification"><button class="overdue-notification-open" type="button" data-action="open-order" data-id="' + escapeHtml(order.id) + '"><span class="overdue-mark">' + icon("clock") + '</span><span class="overdue-copy"><strong>' + escapeHtml(order.customerName) + '</strong><small>' + escapeHtml(orderDescription(order)) + '</small></span><span class="overdue-notification-date"><strong>' + escapeHtml(formatDate(order.deliveryDate, { day: "2-digit", month: "short" })) + '</strong><small>' + escapeHtml(STATUS_LABELS[order.status]) + '</small></span>' + icon("chevron", "overdue-chevron") + '</button>' + whatsAppAction + '</div>';
       }).join("")
     : '<div class="overdue-empty"><span class="empty-illustration">' + icon("check") + '</span><strong>Tudo em dia</strong><p>Você não tem encomendas atrasadas.</p></div>';
   modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Encomendas atrasadas</h2><p>Pedidos em andamento cuja data de entrega já passou.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div><div class="detail-body"><div class="overdue-notification-list">' + notificationRows + '</div><div class="modal-actions"><button class="secondary-button" type="button" data-action="close-modal">Fechar</button></div></div></section></div>';

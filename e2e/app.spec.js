@@ -139,6 +139,47 @@ test("restaura uma cópia confirmada e substitui as encomendas atuais", async ({
   expect(pageErrors).toEqual([]);
 });
 
+test("restaura uma cópia grande sem perder encomendas", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "before-large-restore" })]);
+  const largeOrders = Array.from({ length: 1000 }, (_, index) => backupOrder({
+    id: "large-order-" + index,
+    customerName: "Cliente " + index,
+    notes: ("Conferir os detalhes da decoração e confirmar a embalagem. ").repeat(25)
+  }));
+  const contents = backupFile(largeOrders);
+  expect(Buffer.byteLength(contents)).toBeGreaterThan(1_000_000);
+
+  await page.locator(".help-button").click();
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Restaurar cópia" }).click();
+  const fileChooser = await fileChooserPromise;
+  page.once("dialog", (dialog) => dialog.accept());
+  await fileChooser.setFiles({
+    name: "doce-em-dia-copia-grande.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(contents)
+  });
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".toast")).toContainText("Cópia restaurada. 1000 encomendas carregadas.");
+  const restored = await page.evaluate((key) => {
+    const orders = JSON.parse(localStorage.getItem(key));
+    return {
+      count: orders.length,
+      firstId: orders[0].id,
+      lastId: orders[orders.length - 1].id,
+      notesLength: orders[0].notes.length
+    };
+  }, storageKey);
+  expect(restored).toEqual({
+    count: 1000,
+    firstId: "large-order-0",
+    lastId: "large-order-999",
+    notesLength: ("Conferir os detalhes da decoração e confirmar a embalagem. ").repeat(25).length
+  });
+  expect(pageErrors).toEqual([]);
+});
+
 test("mantém as encomendas atuais quando a restauração é cancelada", async ({ page }) => {
   const existing = [overdueOrder({ id: "keep-on-cancel" })];
   const pageErrors = await openAppWithOrders(page, existing);

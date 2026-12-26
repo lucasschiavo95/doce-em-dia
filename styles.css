@@ -270,6 +270,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .detail-line strong { display: block; color: #55534c; font-size: 9.5px; }
 .detail-line small { display: block; margin-top: 4px; color: #9c9a91; font-size: 8.5px; }
 .detail-notes { padding: 9px 10px; border-radius: 7px; color: #77746c; background: #f8f7f3; font-size: 9px; line-height: 1.5; white-space: pre-wrap; }
+.backup-panel { display: grid; gap: 10px; padding: 11px 12px; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: #fffdfa; }
+.backup-panel strong { display: block; color: #55534c; font-size: 9.5px; }
+.backup-panel small { display: block; margin-top: 4px; color: #89877e; font-size: 8.5px; line-height: 1.45; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.backup-actions .secondary-button { min-height: 33px; font-size: 9px; }
 .payment-summary { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 .payment-summary > div { min-width: 0; }
 .payment-summary small { display: block; margin-bottom: 5px; color: #a09e95; font-size: 8px; }
@@ -396,6 +401,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .detail-status, .detail-status select { width: 100%; max-width: none; }
   .detail-footer { align-items: flex-start; }
   .detail-footer-right { flex-wrap: wrap; justify-content: flex-end; }
+  .backup-actions .secondary-button { flex: 1; }
   .toast-region { right: 10px; bottom: 76px; left: 10px; }
   .toast { width: 100%; min-width: 0; }
 }

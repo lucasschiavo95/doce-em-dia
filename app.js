@@ -21,7 +21,12 @@ import {
   updateOrder,
   validateOrderDraft
 } from "./domain.js";
-import { loadOrders as loadStoredOrders, saveOrders as persistOrders } from "./storage.js";
+import {
+  createOrdersBackup,
+  loadOrders as loadStoredOrders,
+  readOrdersBackup,
+  saveOrders as persistOrders
+} from "./storage.js";
 const ICONS = {
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2v-9Z"/><path d="m3 10 9-7 9 7"/>',
   receipt: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Z"/><path d="M8 8h8M8 12h8M8 16h4"/>',
@@ -408,6 +413,41 @@ function showToast(message, type) {
   region.appendChild(toast);
   window.setTimeout(function () { toast.remove(); }, 3200);
 }
+function downloadOrdersBackup() {
+  try {
+    const file = new Blob([createOrdersBackup(state.orders)], { type: "application/json" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "doce-em-dia-copia-" + todayISO() + ".json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    showToast("Cópia baixada.");
+  } catch {
+    showToast("Não foi possível preparar a cópia.", "error");
+  }
+}
+async function restoreOrdersBackup(input) {
+  const file = input.files && input.files[0];
+  input.value = "";
+  if (!file) return;
+
+  let orders;
+  try {
+    orders = readOrdersBackup(await file.text());
+  } catch (error) {
+    showToast(error.message, "error");
+    return;
+  }
+  if (!window.confirm("Restaurar esta cópia e substituir as " + state.orders.length + " encomendas atuais?")) return;
+  if (!saveOrders(orders)) return;
+  state.orders = orders;
+  closeModal();
+  render();
+  showToast("Cópia restaurada. " + orders.length + (orders.length === 1 ? " encomenda carregada." : " encomendas carregadas."));
+}
 function handleOrderSubmit(form) {
   const data = new FormData(form);
   const totalCents = moneyInputToCents(data.get("total"));
@@ -531,6 +571,8 @@ function handleAction(actionElement) {
       showToast("Encomenda excluída.");
     }
   } else if (action === "show-help") showHelp();
+  else if (action === "export-backup") downloadOrdersBackup();
+  else if (action === "import-backup") document.getElementById("backup-file").click();
   else if (action === "show-overdue") showOverdueNotifications();
 }
 function showOverdueNotifications() {
@@ -548,7 +590,7 @@ function showOverdueNotifications() {
   focusModalCloseButton();
 }
 function showHelp() {
-  modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Um jeito simples de se organizar</h2><p>Comece pela encomenda que chegou hoje.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div><div class="detail-body"><div class="detail-line"><span><strong>1. Registre o combinado</strong><small>Cliente, itens, data de entrega e valor.</small></span></div><div class="detail-line"><span><strong>2. Acompanhe a produção</strong><small>Atualize a etapa conforme o pedido avança.</small></span></div><div class="detail-line"><span><strong>3. Registre cada pagamento</strong><small>O saldo se atualiza e fica visível no pedido.</small></span></div><div class="form-divider"></div><div class="detail-notes">Na primeira abertura, o app inclui pedidos de exemplo. Você pode excluí-los e cadastrar os seus. Os dados ficam salvos neste navegador.</div><div class="modal-actions"><button class="primary-button" type="button" data-action="close-modal">Entendi</button></div></div></section></div>';
+  modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Um jeito simples de se organizar</h2><p>Comece pela encomenda que chegou hoje.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div><div class="detail-body"><div class="detail-line"><span><strong>1. Registre o combinado</strong><small>Cliente, itens, data de entrega e valor.</small></span></div><div class="detail-line"><span><strong>2. Acompanhe a produção</strong><small>Atualize a etapa conforme o pedido avança.</small></span></div><div class="detail-line"><span><strong>3. Registre cada pagamento</strong><small>O saldo se atualiza e fica visível no pedido.</small></span></div><div class="form-divider"></div><div class="detail-notes">Na primeira abertura, o app inclui pedidos de exemplo. Você pode excluí-los e cadastrar os seus. Os dados ficam salvos neste navegador.</div><div class="backup-panel"><div><strong>Leve suas encomendas com você</strong><small>Baixe uma cópia para guardar ou restaurar seus dados em outro navegador.</small></div><div class="backup-actions"><button class="secondary-button" type="button" data-action="export-backup">Baixar cópia</button><button class="secondary-button" type="button" data-action="import-backup">Restaurar cópia</button><input id="backup-file" type="file" accept="application/json,.json" hidden></div></div><div class="modal-actions"><button class="primary-button" type="button" data-action="close-modal">Entendi</button></div></div></section></div>';
   focusModalCloseButton();
 }
 
@@ -564,6 +606,10 @@ document.addEventListener("submit", function (event) {
   else if (event.target.id === "payment-form") { event.preventDefault(); handlePaymentSubmit(event.target); }
 });
 document.addEventListener("change", function (event) {
+  if (event.target.id === "backup-file") {
+    void restoreOrdersBackup(event.target);
+    return;
+  }
   if (event.target.id === "status-filter") {
     state.statusFilter = event.target.value;
     content.innerHTML = renderOrders();

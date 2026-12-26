@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const storageKey = "doce-em-dia.orders.v1";
 
@@ -49,6 +50,32 @@ function overdueOrder(overrides = {}) {
   };
 }
 
+function backupFile(orders) {
+  return JSON.stringify({
+    format: "doce-em-dia-backup",
+    version: 1,
+    exportedAt: "2026-12-26T12:00:00.000Z",
+    orders
+  });
+}
+
+function backupOrder(overrides = {}) {
+  return {
+    id: "restored-order",
+    customerName: "Bia Restaurada",
+    phone: "11987654321",
+    deliveryDate: "2027-01-10",
+    deliveryTime: "10:30",
+    items: [{ name: "Bolo de limão", quantity: 1, details: "" }],
+    notes: "",
+    totalCents: 12000,
+    status: "confirmado",
+    payments: [],
+    createdAt: "2026-12-20T12:00:00.000Z",
+    ...overrides
+  };
+}
+
 test("guia uma pessoa nova pelos exemplos e pela navegação móvel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const pageErrors = await openFreshApp(page);
@@ -72,6 +99,83 @@ test("guia uma pessoa nova pelos exemplos e pela navegação móvel", async ({ p
   await expect(page.getByRole("heading", { name: "Encomendas" })).toBeVisible();
   await page.getByRole("button", { name: "Agenda" }).click();
   await expect(page.getByRole("heading", { name: "Sua semana" })).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test("baixa uma cópia JSON com as encomendas salvas", async ({ page }) => {
+  const pageErrors = await openFreshApp(page);
+  const ordersBefore = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  await page.locator(".help-button").click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar cópia" }).click();
+  const download = await downloadPromise;
+
+  expect(download.suggestedFilename()).toMatch(/^doce-em-dia-copia-\d{4}-\d{2}-\d{2}\.json$/);
+  const contents = await readFile(await download.path(), "utf8");
+  const backup = JSON.parse(contents);
+  expect(backup).toMatchObject({ format: "doce-em-dia-backup", version: 1 });
+  expect(backup.orders).toEqual(ordersBefore);
+  expect(pageErrors).toEqual([]);
+});
+
+test("restaura uma cópia confirmada e substitui as encomendas atuais", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "before-restore" })]);
+  await page.locator(".help-button").click();
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Restaurar cópia" }).click();
+  const fileChooser = await fileChooserPromise;
+  page.once("dialog", (dialog) => dialog.accept());
+  await fileChooser.setFiles({
+    name: "doce-em-dia-copia.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(backupFile([backupOrder()]))
+  });
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".toast")).toContainText("Cópia restaurada. 1 encomenda carregada.");
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([backupOrder()]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("mantém as encomendas atuais quando a restauração é cancelada", async ({ page }) => {
+  const existing = [overdueOrder({ id: "keep-on-cancel" })];
+  const pageErrors = await openAppWithOrders(page, existing);
+  await page.locator(".help-button").click();
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Restaurar cópia" }).click();
+  const fileChooser = await fileChooserPromise;
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await fileChooser.setFiles({
+    name: "doce-em-dia-copia.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(backupFile([backupOrder()]))
+  });
+
+  await expect(page.getByRole("dialog", { name: "Um jeito simples de se organizar" })).toBeVisible();
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual(existing);
+  expect(pageErrors).toEqual([]);
+});
+
+test("recusa arquivo de cópia inválido sem alterar as encomendas", async ({ page }) => {
+  const existing = [overdueOrder({ id: "keep-on-invalid" })];
+  const pageErrors = await openAppWithOrders(page, existing);
+  await page.locator(".help-button").click();
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Restaurar cópia" }).click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles({
+    name: "arquivo-invalido.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{ invalido")
+  });
+
+  await expect(page.locator(".toast-error")).toContainText("O arquivo não contém uma cópia válida.");
+  await expect(page.getByRole("dialog", { name: "Um jeito simples de se organizar" })).toBeVisible();
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual(existing);
   expect(pageErrors).toEqual([]);
 });
 
@@ -277,6 +381,14 @@ test("mantém navegação e conteúdo sem rolagem horizontal em celular, tablet 
   expect(dialogBox.x + dialogBox.width).toBeLessThanOrEqual(320);
 
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Ajuda" }).click();
+  const helpDialog = page.getByRole("dialog", { name: "Um jeito simples de se organizar" });
+  await expect(helpDialog.getByRole("button", { name: "Baixar cópia" })).toBeVisible();
+  await expect(helpDialog.getByRole("button", { name: "Restaurar cópia" })).toBeVisible();
+  const helpDialogWidth = await helpDialog.evaluate((element) => ({ client: element.clientWidth, content: element.scrollWidth }));
+  expect(helpDialogWidth.content).toBeLessThanOrEqual(helpDialogWidth.client);
+  await page.keyboard.press("Escape");
+
   await page.getByRole("button", { name: /Nova encomenda/ }).first().click();
   const orderDialog = page.getByRole("dialog", { name: "Nova encomenda" });
   await expect(orderDialog).toBeVisible();

@@ -23,6 +23,7 @@ O app não usa dependências externas. As encomendas são salvas no armazenament
 - Alertas no app para encomendas com entrega atrasada.
 - Atalho para preparar um aviso de atraso no WhatsApp do cliente.
 - Registro de pagamentos e cálculo automático do saldo.
+- Cópia de segurança em JSON para baixar e restaurar encomendas em outro navegador.
 - Resumo da encomenda preparado para compartilhar pelo WhatsApp.
 
 ## Desenvolvimento

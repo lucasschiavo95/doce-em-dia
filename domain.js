@@ -145,8 +145,36 @@ export function validateOrderDraft(draft, today = todayISO()) {
   if (!Number.isSafeInteger(totalCents) || totalCents <= 0) errors.push("Informe um valor total maior que zero.");
   if (!Number.isSafeInteger(paidNowCents) || paidNowCents < 0) errors.push("O pagamento inicial precisa ser zero ou maior.");
   else if (Number.isSafeInteger(totalCents) && paidNowCents > totalCents) errors.push("O valor recebido não pode ser maior que o total.");
+  if (!STATUS_ORDER.includes(draft.status)) errors.push("Selecione uma etapa válida.");
 
   return { valid: errors.length === 0, errors: errors };
+}
+
+export function updateOrder(order, draft, today = todayISO()) {
+  const earliestDate = order.deliveryDate < today ? order.deliveryDate : today;
+  const validation = validateOrderDraft({
+    ...draft,
+    paidNowCents: getPaidCents(order)
+  }, earliestDate);
+  if (!validation.valid) throw new Error(validation.errors[0]);
+
+  return {
+    ...order,
+    customerName: String(draft.customerName).trim(),
+    phone: String(draft.phone || "").trim(),
+    deliveryDate: draft.deliveryDate,
+    deliveryTime: String(draft.deliveryTime || ""),
+    items: draft.items.map(function (item) {
+      return {
+        name: String(item.name).trim(),
+        quantity: Number(item.quantity),
+        details: String(item.details || "").trim()
+      };
+    }).filter(function (item) { return item.name; }),
+    notes: String(draft.notes || "").trim(),
+    totalCents: Number(draft.totalCents),
+    status: draft.status
+  };
 }
 
 export function recordPayment(order, payment) {

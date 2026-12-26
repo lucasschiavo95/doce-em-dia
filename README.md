@@ -16,6 +16,7 @@ O app não usa dependências externas. As encomendas são salvas no armazenament
 
 - Visão geral das entregas de hoje, saldo a receber e pedidos em produção.
 - Cadastro de encomenda com itens livres, data, horário, etapa, observações e pagamento inicial.
+- Edição de encomendas com preservação do histórico de pagamentos.
 - Agenda semanal e filtros de etapa.
 - Registro de pagamentos e cálculo automático do saldo.
 - Resumo da encomenda preparado para compartilhar pelo WhatsApp.

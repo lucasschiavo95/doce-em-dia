@@ -8,6 +8,7 @@ import {
   moneyInputToCents,
   paymentLabel,
   recordPayment,
+  updateOrder,
   validateOrderDraft
 } from "../domain.js";
 
@@ -16,7 +17,8 @@ const validDraft = {
   deliveryDate: "2026-12-28",
   items: [{ name: "Bolo de chocolate", quantity: 1 }],
   totalCents: 25000,
-  paidNowCents: 5000
+  paidNowCents: 5000,
+  status: "confirmado"
 };
 
 test("converte valores em reais para centavos", () => {
@@ -73,6 +75,89 @@ test("recusa pagamento zerado ou maior que o saldo", () => {
   const order = { totalCents: 10000, payments: [{ amountCents: 3000 }] };
   assert.throws(() => recordPayment(order, { amountCents: 0 }), /maior que zero/);
   assert.throws(() => recordPayment(order, { amountCents: 7001 }), /ultrapassa o saldo/);
+});
+
+test("edita os dados da encomenda preservando pagamentos e criação", () => {
+  const original = {
+    id: "order-1",
+    customerName: "Ana Souza",
+    phone: "11987654321",
+    deliveryDate: "2026-12-28",
+    deliveryTime: "10:30",
+    items: [{ name: "Bolo", quantity: 1, details: "chocolate" }],
+    notes: "Topo rosa",
+    totalCents: 25000,
+    status: "confirmado",
+    payments: [{ id: "payment-1", amountCents: 5000, date: "2026-12-26", method: "Pix" }],
+    createdAt: "2026-12-20T10:00:00.000Z"
+  };
+  const originalSnapshot = structuredClone(original);
+  const updated = updateOrder(original, {
+    customerName: "Ana Lima",
+    phone: "11999990000",
+    deliveryDate: "2026-12-30",
+    deliveryTime: "14:00",
+    items: [{ name: "Bolo de baunilha", quantity: 2, details: "recheio de morango" }],
+    notes: "Retirada no ateliê",
+    totalCents: 32000,
+    status: "em-producao"
+  }, "2026-12-26");
+
+  assert.equal(updated.id, "order-1");
+  assert.equal(updated.customerName, "Ana Lima");
+  assert.equal(updated.phone, "11999990000");
+  assert.equal(updated.deliveryDate, "2026-12-30");
+  assert.equal(updated.deliveryTime, "14:00");
+  assert.deepEqual(updated.items, [{ name: "Bolo de baunilha", quantity: 2, details: "recheio de morango" }]);
+  assert.equal(updated.notes, "Retirada no ateliê");
+  assert.equal(updated.totalCents, 32000);
+  assert.equal(updated.status, "em-producao");
+  assert.deepEqual(updated.payments, original.payments);
+  assert.equal(updated.createdAt, original.createdAt);
+  assert.equal(getBalanceCents(updated), 27000);
+  assert.deepEqual(original, originalSnapshot);
+});
+
+test("recusa edição que reduz o total abaixo dos pagamentos recebidos", () => {
+  const order = {
+    id: "order-2",
+    customerName: "Ana Souza",
+    deliveryDate: "2026-12-28",
+    items: [{ name: "Bolo", quantity: 1 }],
+    totalCents: 25000,
+    status: "confirmado",
+    payments: [{ amountCents: 12000 }]
+  };
+  assert.throws(() => updateOrder(order, {
+    customerName: "Ana Souza",
+    deliveryDate: "2026-12-29",
+    deliveryTime: "",
+    items: [{ name: "Bolo", quantity: 1 }],
+    totalCents: 10000,
+    status: "confirmado"
+  }, "2026-12-26"), /maior que o total/);
+});
+
+test("permite corrigir uma encomenda antiga sem mover a entrega para o passado", () => {
+  const order = {
+    id: "order-3",
+    customerName: "Beatriz",
+    deliveryDate: "2026-12-20",
+    items: [{ name: "Torta", quantity: 1 }],
+    totalCents: 5000,
+    status: "entregue",
+    payments: []
+  };
+  const updated = updateOrder(order, {
+    customerName: "Beatriz Lima",
+    deliveryDate: "2026-12-20",
+    deliveryTime: "12:00",
+    items: [{ name: "Torta de limão", quantity: 1 }],
+    totalCents: 6000,
+    status: "entregue"
+  }, "2026-12-26");
+  assert.equal(updated.customerName, "Beatriz Lima");
+  assert.equal(updated.deliveryDate, "2026-12-20");
 });
 
 test("filtra encomendas por cliente, detalhes e etapa", () => {

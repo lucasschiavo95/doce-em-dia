@@ -46,6 +46,7 @@ test("abre a lista de atrasos e mostra o botão Avisar com link e mensagem corre
   const dialog = document.querySelector('[role="dialog"]');
   assert.ok(dialog, "o botão de notificações abre a lista de encomendas atrasadas");
   assert.match(dialog.querySelector("h2").textContent, /Encomendas atrasadas/);
+  assert.equal(document.activeElement, dialog.querySelector(".modal-close"));
 
   const notifyLink = dialog.querySelector("a.overdue-whatsapp-button");
   assert.ok(notifyLink, "a encomenda com telefone tem o botão de aviso");

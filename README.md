@@ -31,13 +31,17 @@ O app não usa dependências externas. As encomendas são salvas no armazenament
 - domain.js: validação, pagamentos, filtros e regras das encomendas.
 - storage.js: leitura e gravação no armazenamento local.
 - server.mjs: servidor HTTP local.
+- test/: testes de domínio, armazenamento e interface simulada.
+- e2e/ e playwright.config.js: fluxos reais no Chromium e checagens de responsividade.
 
-Execute a suíte automatizada com npm test.
+Execute os testes de regra, armazenamento e interface simulada com `npm test`.
+
+Os testes no navegador usam Chromium. Instale-o uma vez com `npx playwright install chromium` e execute `npm run test:e2e`. Eles percorrem fluxos de encomenda e WhatsApp e conferem a navegação em larguras de celular, tablet e desktop. Playwright requer Node.js 22, 24 ou 26 para essa suíte.
 
 ## Testes no GitHub Actions
 
-O workflow [tests.yml](./.github/workflows/tests.yml) executa os testes automaticamente a cada push. Ele configura o Node.js, instala as dependências com `npm ci` e roda `npm test`.
+O workflow [tests.yml](./.github/workflows/tests.yml) executa os testes automaticamente a cada push. Ele configura o Node.js, instala as dependências com `npm ci`, prepara o Chromium e roda `npm test` e `npm run test:e2e`.
 
-Para acompanhar o resultado, abra a aba [Actions](https://github.com/lucasschiavo95/doce-em-dia/actions/workflows/tests.yml) do repositório e selecione a execução mais recente. Uma execução verde indica que os testes passaram; se falhar, abra a etapa **Rodar testes** para ver a saída.
+Para acompanhar o resultado, abra a aba [Actions](https://github.com/lucasschiavo95/doce-em-dia/actions/workflows/tests.yml) do repositório e selecione a execução mais recente. Uma execução verde indica que os testes passaram. Em caso de falha, abra a etapa correspondente; o relatório HTML e os traces ficam disponíveis para baixar como artefato.
 
 O escopo está descrito em [MVP-confeitaria.md](./MVP-confeitaria.md).

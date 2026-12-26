@@ -65,7 +65,8 @@ const state = {
   deliveryFrom: "",
   deliveryTo: "",
   selectedDay: getTodayISO(),
-  openOrderId: null
+  openOrderId: null,
+  modalReturnFocus: null
 };
 let nextItemEditorIndex = 1;
 
@@ -345,8 +346,10 @@ function statusOptions(selected) {
 function openOrder(orderId) {
   const order = state.orders.find(function (item) { return item.id === orderId; });
   if (!order) return;
+  rememberModalReturnFocus();
   state.openOrderId = orderId;
   modalRoot.innerHTML = renderOrderModal(order);
+  focusModalCloseButton();
 }
 function renderOrderModal(order) {
   const balance = getBalanceCents(order);
@@ -376,8 +379,20 @@ function buildOrderSummaryWhatsAppLink(order) {
   return createWhatsAppLink(order.phone, lines.join("\n"));
 }
 function closeModal() {
+  const returnFocus = state.modalReturnFocus;
   modalRoot.innerHTML = "";
   state.openOrderId = null;
+  state.modalReturnFocus = null;
+  if (returnFocus && returnFocus.isConnected) returnFocus.focus();
+}
+function rememberModalReturnFocus() {
+  if (!modalRoot.innerHTML && document.activeElement && document.activeElement.nodeType === 1) {
+    state.modalReturnFocus = document.activeElement;
+  }
+}
+function focusModalCloseButton() {
+  const closeButton = modalRoot.querySelector(".modal-close");
+  if (closeButton) closeButton.focus();
 }
 function showToast(message) {
   const region = document.getElementById("toast-region");
@@ -465,6 +480,7 @@ function handlePaymentSubmit(form) {
   showToast("Pagamento registrado.");
 }
 function handleAction(actionElement) {
+  rememberModalReturnFocus();
   const action = actionElement.dataset.action;
   if (action === "new-order") openNewOrder();
   else if (action === "close-modal") closeModal();
@@ -519,9 +535,11 @@ function showOverdueNotifications() {
       }).join("")
     : '<div class="overdue-empty"><span class="empty-illustration">' + icon("check") + '</span><strong>Tudo em dia</strong><p>Você não tem encomendas atrasadas.</p></div>';
   modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Encomendas atrasadas</h2><p>Pedidos em andamento cuja data de entrega já passou.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div><div class="detail-body"><div class="overdue-notification-list">' + notificationRows + '</div><div class="modal-actions"><button class="secondary-button" type="button" data-action="close-modal">Fechar</button></div></div></section></div>';
+  focusModalCloseButton();
 }
 function showHelp() {
   modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Um jeito simples de se organizar</h2><p>Comece pela encomenda que chegou hoje.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div><div class="detail-body"><div class="detail-line"><span><strong>1. Registre o combinado</strong><small>Cliente, itens, data de entrega e valor.</small></span></div><div class="detail-line"><span><strong>2. Acompanhe a produção</strong><small>Atualize a etapa conforme o pedido avança.</small></span></div><div class="detail-line"><span><strong>3. Registre cada pagamento</strong><small>O saldo se atualiza e fica visível no pedido.</small></span></div><div class="form-divider"></div><div class="detail-notes">Os dados ficam salvos neste navegador, neste dispositivo. Use o app sempre neste navegador para consultar seus pedidos.</div><div class="modal-actions"><button class="primary-button" type="button" data-action="close-modal">Entendi</button></div></div></section></div>';
+  focusModalCloseButton();
 }
 
 document.addEventListener("click", function (event) {
@@ -581,11 +599,34 @@ document.addEventListener("input", function (event) {
   }
 });
 document.addEventListener("keydown", function (event) {
-  if (event.key === "Escape" && modalRoot.innerHTML) closeModal();
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+  if (modalRoot.innerHTML) {
+    if (event.key === "Escape") {
+      closeModal();
+      return;
+    }
+    if (event.key === "Tab") {
+      const dialog = modalRoot.querySelector('[role="dialog"]');
+      const focusable = dialog && Array.from(dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'));
+      if (focusable && focusable.length) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+  }
+  if (!modalRoot.innerHTML && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
     quickSearch.focus();
   }
 });
-document.querySelector(".help-button").addEventListener("click", showHelp);
+document.querySelector(".help-button").addEventListener("click", function (event) {
+  rememberModalReturnFocus();
+  showHelp();
+});
 render();

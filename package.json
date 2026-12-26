@@ -6,12 +6,14 @@
   "scripts": {
     "dev": "node server.mjs",
     "start": "node server.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:e2e": "playwright test"
   },
   "engines": {
     "node": ">=20.19.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "jsdom": "^28.0.0"
   }
 }

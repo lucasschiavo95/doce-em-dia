@@ -24,5 +24,22 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
+      - name: Instalar Chromium e dependências do sistema
+        run: npx playwright install --with-deps chromium
+
       - name: Rodar testes
         run: npm test
+
+      - name: Rodar testes no navegador
+        run: npm run test:e2e
+
+      - name: Guardar relatório e traces em caso de falha
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatorio-playwright
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7

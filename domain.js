@@ -76,6 +76,18 @@ export function activeOrders(orders) {
   });
 }
 
+export function isOrderOverdue(order, today = todayISO()) {
+  return ["confirmado", "em-producao", "pronto"].includes(order.status)
+    && Boolean(order.deliveryDate)
+    && order.deliveryDate < today;
+}
+
+export function getOverdueOrders(orders, today = todayISO()) {
+  return sortOrders(orders.filter(function (order) {
+    return isOrderOverdue(order, today);
+  }));
+}
+
 export function sortOrders(orders) {
   return orders.slice().sort(function (a, b) {
     const dateCompare = String(a.deliveryDate || "").localeCompare(String(b.deliveryDate || ""));

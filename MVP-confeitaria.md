@@ -92,9 +92,9 @@ A etiqueta do pagamento é derivada do saldo: Pendente, Parcial ou Pago.
 
 ## Escopo inicial
 
-O MVP inclui cadastro e edição de encomendas, duplicação para criar um novo pedido preenchido, agenda, etapas, filtros por status de pagamento e período de entrega, registro manual de pagamentos, busca por cliente ou telefone e compartilhamento de um resumo pelo WhatsApp do celular. A duplicação começa sem pagamentos registrados e como orçamento.
+O MVP inclui cadastro e edição de encomendas, duplicação para criar um novo pedido preenchido, agenda, etapas, alertas no app para entregas atrasadas, filtros por status de pagamento e período de entrega, registro manual de pagamentos, busca por cliente ou telefone e compartilhamento de um resumo pelo WhatsApp do celular. A duplicação começa sem pagamentos registrados e como orçamento.
 
-Deixar para uma etapa posterior: catálogo online, cobrança integrada, controle de ingredientes e receitas, cálculo de custo e margem, emissão fiscal, estoque, permissões para equipe, notificações automáticas e integração com WhatsApp Business.
+Deixar para uma etapa posterior: catálogo online, cobrança integrada, controle de ingredientes e receitas, cálculo de custo e margem, emissão fiscal, estoque, permissões para equipe, notificações automáticas pelo WhatsApp e integração com WhatsApp Business.
 
 ## Dados principais
 

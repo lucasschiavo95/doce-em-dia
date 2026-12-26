@@ -4,8 +4,10 @@ import {
   addDays,
   duplicateOrder,
   filterOrders,
+  getOverdueOrders,
   getBalanceCents,
   getPaidCents,
+  isOrderOverdue,
   moneyInputToCents,
   paymentLabel,
   recordPayment,
@@ -304,6 +306,26 @@ test("filtra por pagamento pendente, parcial ou pago", () => {
     deliveryTo: "2026-12-30",
     searchTerm: "ana"
   }).map((order) => order.id), ["partial"]);
+});
+
+test("sinaliza encomendas abertas com data de entrega passada", () => {
+  const orders = [
+    { id: "confirmed", status: "confirmado", deliveryDate: "2026-12-25", deliveryTime: "12:00" },
+    { id: "production", status: "em-producao", deliveryDate: "2026-12-20", deliveryTime: "10:00" },
+    { id: "ready", status: "pronto", deliveryDate: "2026-12-24", deliveryTime: "14:00" },
+    { id: "quote", status: "orcamento", deliveryDate: "2026-12-22" },
+    { id: "delivered", status: "entregue", deliveryDate: "2026-12-18" },
+    { id: "cancelled", status: "cancelado", deliveryDate: "2026-12-19" },
+    { id: "today", status: "confirmado", deliveryDate: "2026-12-26" },
+    { id: "future", status: "pronto", deliveryDate: "2026-12-27" },
+    { id: "without-date", status: "confirmado" }
+  ];
+
+  assert.deepEqual(getOverdueOrders(orders, "2026-12-26").map((order) => order.id), ["production", "ready", "confirmed"]);
+  assert.equal(isOrderOverdue(orders[0], "2026-12-26"), true);
+  assert.equal(isOrderOverdue(orders[3], "2026-12-26"), false);
+  assert.equal(isOrderOverdue(orders[6], "2026-12-26"), false);
+  assert.equal(isOrderOverdue(orders[8], "2026-12-26"), false);
 });
 
 test("ordena a lista por data, criação ou valor", () => {

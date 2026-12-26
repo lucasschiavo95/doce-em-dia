@@ -6,6 +6,7 @@ import {
   duplicateOrder,
   filterOrders,
   fromISO as parseISODate,
+  getOverdueOrders,
   getBalanceCents as calculateBalanceCents,
   getPaidCents as calculatePaidCents,
   makeId as createId,
@@ -23,8 +24,10 @@ const ICONS = {
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2v-9Z"/><path d="m3 10 9-7 9 7"/>',
   receipt: '<path d="M5 3h14v18l-3-2-4 2-4-2-3 2V3Z"/><path d="M8 8h8M8 12h8M8 16h4"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   search: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/>',
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.5 1.5c-1.2 1-2.1 1.3-2.1 3M12 17.5h.01"/>',
+  bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/>',
   sparkle: '<path d="m12 3 1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
@@ -154,6 +157,15 @@ function updateHeader() {
   document.getElementById("topbar-kicker").textContent = current[0];
   document.getElementById("topbar-title").textContent = current[1];
   document.getElementById("nav-order-count").textContent = String(activeOrders().length);
+  const overdueCount = getOverdueOrders(state.orders).length;
+  const overdueBadge = document.getElementById("overdue-badge");
+  const overdueButton = document.querySelector(".notification-button");
+  overdueBadge.textContent = String(overdueCount);
+  overdueBadge.hidden = overdueCount === 0;
+  overdueButton.setAttribute("aria-label", overdueCount
+    ? overdueCount + (overdueCount === 1 ? " encomenda atrasada" : " encomendas atrasadas")
+    : "Nenhuma encomenda atrasada");
+  overdueButton.title = overdueCount ? "Ver encomendas atrasadas" : "Nenhuma encomenda atrasada";
   document.querySelectorAll(".nav-item[data-view], .mobile-nav-item[data-view]").forEach(function (button) {
     button.classList.toggle("is-active", button.dataset.view === state.view);
   });
@@ -185,6 +197,7 @@ function renderDashboard() {
       }).join("")
     : '<div class="schedule-empty">Suas próximas entregas aparecem aqui.</div>';
   return '<section class="welcome-row"><div><p class="eyebrow">' + escapeHtml(formatFullDate(today)) + '</p><h2>Seu ateliê, em ordem.</h2><p class="welcome-copy">Acompanhe as entregas, organize a produção e veja os pagamentos que ainda faltam.</p></div><button class="primary-button" type="button" data-action="new-order">' + icon("plus") + ' Nova encomenda</button></section>' +
+    renderOverdueBanner() +
     '<section class="stats-grid" aria-label="Resumo das encomendas">' +
       statCard("Entregas de hoje", String(todayOrders.length), todayOrders.length === 1 ? "encomenda no calendário" : "encomendas no calendário", "calendar") +
       statCard("A receber", formatMoney(pendingTotal), "saldo das encomendas ativas", "money") +
@@ -193,6 +206,14 @@ function renderDashboard() {
       '<div class="panel"><div class="panel-heading"><div><h3>Entregas de hoje</h3><small>' + escapeHtml(formatDate(today, { day: "numeric", month: "long" })) + '</small></div><button class="text-button" type="button" data-view="schedule">Ver agenda ' + icon("arrow") + '</button></div><div class="panel-body"><div class="order-list">' + todayList + '</div></div></div>' +
       '<div class="panel"><div class="panel-heading"><div><h3>Próximas entregas</h3><small>Nos próximos dias</small></div><button class="text-button" type="button" data-view="schedule" aria-label="Abrir agenda">' + icon("chevron") + '</button></div><div class="panel-body">' + upcomingList +
         '<div class="receivable-card"><div class="receivable-top"><span>Saldo a receber</span><span class="receivable-icon">' + icon("money") + '</span></div><div class="receivable-value">' + formatMoney(pendingTotal) + '</div><div class="receivable-note">Somando todas as encomendas ativas</div></div></div></div></section>';
+}
+function renderOverdueBanner() {
+  const overdue = getOverdueOrders(state.orders);
+  if (!overdue.length) return "";
+  const visible = overdue.slice(0, 3).map(function (order) {
+    return '<button class="overdue-row" type="button" data-action="open-order" data-id="' + escapeHtml(order.id) + '"><span class="overdue-mark">' + icon("clock") + '</span><span class="overdue-copy"><strong>' + escapeHtml(order.customerName) + '</strong><small>' + escapeHtml(orderDescription(order)) + '</small></span><span class="overdue-date">' + escapeHtml(formatDate(order.deliveryDate, { day: "2-digit", month: "short" })) + '</span>' + icon("chevron", "overdue-chevron") + '</button>';
+  }).join("");
+  return '<section class="overdue-banner"><div class="overdue-heading"><span class="overdue-alert-icon">' + icon("bell") + '</span><div><strong>' + overdue.length + (overdue.length === 1 ? " encomenda atrasada" : " encomendas atrasadas") + '</strong><p>Veja os pedidos com entrega prevista antes de hoje.</p></div><button class="text-button" type="button" data-action="show-overdue">Ver todas ' + icon("arrow") + '</button></div><div class="overdue-list">' + visible + (overdue.length > visible.length ? '<button class="overdue-more" type="button" data-action="show-overdue">+' + (overdue.length - visible.length) + ' outras</button>' : "") + '</div></section>';
 }
 function statCard(label, value, foot, iconName) {
   return '<article class="stat-card"><div><span class="stat-label">' + escapeHtml(label) + '</span><div class="stat-value">' + escapeHtml(value) + '</div><div class="stat-foot">' + escapeHtml(foot) + '</div></div><span class="stat-icon">' + icon(iconName) + '</span></article>';
@@ -482,6 +503,16 @@ function handleAction(actionElement) {
       showToast("Encomenda excluída.");
     }
   } else if (action === "show-help") showHelp();
+  else if (action === "show-overdue") showOverdueNotifications();
+}
+function showOverdueNotifications() {
+  const overdue = getOverdueOrders(state.orders);
+  const notificationRows = overdue.length
+    ? overdue.map(function (order) {
+        return '<button class="overdue-notification" type="button" data-action="open-order" data-id="' + escapeHtml(order.id) + '"><span class="overdue-mark">' + icon("clock") + '</span><span class="overdue-copy"><strong>' + escapeHtml(order.customerName) + '</strong><small>' + escapeHtml(orderDescription(order)) + '</small></span><span class="overdue-notification-date"><strong>' + escapeHtml(formatDate(order.deliveryDate, { day: "2-digit", month: "short" })) + '</strong><small>' + escapeHtml(STATUS_LABELS[order.status]) + '</small></span>' + icon("chevron", "overdue-chevron") + '</button>';
+      }).join("")
+    : '<div class="overdue-empty"><span class="empty-illustration">' + icon("check") + '</span><strong>Tudo em dia</strong><p>Você não tem encomendas atrasadas.</p></div>';
+  modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Encomendas atrasadas</h2><p>Pedidos em andamento cuja data de entrega já passou.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div><div class="detail-body"><div class="overdue-notification-list">' + notificationRows + '</div><div class="modal-actions"><button class="secondary-button" type="button" data-action="close-modal">Fechar</button></div></div></section></div>';
 }
 function showHelp() {
   modalRoot.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><section class="modal-card modal-detail" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><h2 id="modal-title">Um jeito simples de se organizar</h2><p>Comece pela encomenda que chegou hoje.</p></div><button class="modal-close" type="button" data-action="close-modal" aria-label="Fechar">' + icon("close") + '</button></div><div class="detail-body"><div class="detail-line"><span><strong>1. Registre o combinado</strong><small>Cliente, itens, data de entrega e valor.</small></span></div><div class="detail-line"><span><strong>2. Acompanhe a produção</strong><small>Atualize a etapa conforme o pedido avança.</small></span></div><div class="detail-line"><span><strong>3. Registre cada pagamento</strong><small>O saldo se atualiza e fica visível no pedido.</small></span></div><div class="form-divider"></div><div class="detail-notes">Os dados ficam salvos neste navegador, neste dispositivo. Use o app sempre neste navegador para consultar seus pedidos.</div><div class="modal-actions"><button class="primary-button" type="button" data-action="close-modal">Entendi</button></div></div></section></div>';

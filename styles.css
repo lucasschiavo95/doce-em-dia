@@ -64,6 +64,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .icon-button { width: 31px; height: 31px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--paper); color: #85847c; cursor: pointer; }
 .icon-button span { width: 15px; height: 15px; display: flex; }
 .icon-button:hover { border-color: #dedbd1; color: var(--berry); }
+.notification-button { position: relative; }
+.notification-badge { position: absolute; top: -4px; right: -5px; min-width: 15px; height: 15px; padding: 0 4px; display: grid; place-items: center; border: 2px solid var(--paper); border-radius: 12px; color: #fff; background: #bb594c; font-size: 7px; font-weight: 800; line-height: 1; }
+.notification-badge[hidden] { display: none; }
 .top-avatar { width: 31px; height: 31px; }
 .mobile-brand { display: none; align-items: center; gap: 8px; }
 .mobile-brand strong { font-family: Georgia, "Times New Roman", serif; font-size: 16px; }
@@ -135,6 +138,33 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .receivable-icon svg { width: 12px; height: 12px; }
 .receivable-value { margin-top: 7px; color: #554333; font-family: Georgia, "Times New Roman", serif; font-size: 21px; }
 .receivable-note { margin-top: 3px; color: #a18d72; font-size: 8.5px; }
+.overdue-banner { padding: 12px 14px 7px; margin: -7px 0 18px; border: 1px solid #efd4cf; border-radius: 10px; background: #fff8f5; }
+.overdue-heading { display: flex; align-items: center; gap: 9px; padding-bottom: 8px; }
+.overdue-alert-icon { width: 28px; height: 28px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 8px; color: #b7584d; background: #fae8e3; }
+.overdue-alert-icon svg { width: 14px; height: 14px; }
+.overdue-heading > div { min-width: 0; }
+.overdue-heading strong { color: #83443e; font-size: 10px; }
+.overdue-heading p { margin: 3px 0 0; color: #a7857f; font-size: 8px; }
+.overdue-heading > .text-button { margin-left: auto; flex: 0 0 auto; }
+.overdue-list { display: grid; }
+.overdue-row, .overdue-notification { width: 100%; min-width: 0; display: grid; grid-template-columns: 25px minmax(0,1fr) auto 13px; align-items: center; gap: 8px; padding: 8px 2px; border: 0; border-top: 1px solid #f2e3df; color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.overdue-row:hover .overdue-copy strong, .overdue-notification:hover .overdue-copy strong { color: #a94c43; }
+.overdue-mark { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; color: #b7584d; background: #fae8e3; }
+.overdue-mark svg { width: 13px; height: 13px; }
+.overdue-copy { min-width: 0; }
+.overdue-copy strong { display: block; overflow: hidden; color: #5d4945; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.overdue-copy small { display: block; overflow: hidden; margin-top: 3px; color: #a7857f; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.overdue-date, .overdue-notification-date { color: #a66c63; font-size: 8px; font-weight: 700; white-space: nowrap; }
+.overdue-chevron { width: 13px; height: 13px; color: #bf968e; }
+.overdue-more { padding: 7px 0; border: 0; color: #a94c43; background: transparent; text-align: left; font-size: 8px; font-weight: 700; cursor: pointer; }
+.overdue-notification-list { display: grid; }
+.overdue-notification { grid-template-columns: 30px minmax(0,1fr) auto 14px; gap: 10px; padding: 11px 3px; }
+.overdue-notification-date { display: grid; justify-items: end; gap: 4px; }
+.overdue-notification-date small { color: #a09e95; font-size: 7.5px; font-weight: 500; }
+.overdue-empty { min-height: 170px; display: grid; place-content: center; justify-items: center; text-align: center; }
+.overdue-empty .empty-illustration { color: var(--green); background: var(--green-soft); }
+.overdue-empty strong { color: #4d6f57; font-family: Georgia, "Times New Roman", serif; font-size: 14px; }
+.overdue-empty p { margin: 5px 0 0; color: #8a9b8c; font-size: 9px; }
 .empty-state { min-height: 158px; padding: 24px 16px; display: grid; place-items: center; text-align: center; }
 .empty-illustration { width: 37px; height: 37px; display: grid; place-items: center; margin-bottom: 9px; border-radius: 12px; color: var(--berry); background: var(--berry-soft); }
 .empty-illustration svg { width: 19px; height: 19px; }
@@ -289,7 +319,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (max-width: 600px) {
   .topbar { min-height: 58px; padding: 0 15px; }
   .top-avatar { width: 29px; height: 29px; font-size: 9px; }
-  .quick-search { width: min(185px,47vw); padding: 0 8px; }
+  .quick-search { width: min(160px,38vw); padding: 0 8px; }
   .quick-search input { font-size: 9px; }
   .content { padding: 22px 15px 84px; }
   .welcome-row { align-items: flex-start; flex-direction: column; gap: 14px; margin-bottom: 18px; }
@@ -362,7 +392,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .toast { width: 100%; min-width: 0; }
 }
 @media (max-width: 380px) {
-  .quick-search { width: 41vw; }
+  .quick-search { width: 31vw; }
+  .topbar-actions { gap: 6px; }
   .stats-grid { grid-template-columns: 1fr 1fr; }
   .stat-card:nth-child(3) { grid-column: 1 / -1; min-height: 73px; }
   .stat-card:nth-child(3) .stat-label { min-height: 0; }

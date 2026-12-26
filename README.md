@@ -28,12 +28,12 @@ O app não usa dependências externas. As encomendas são salvas no armazenament
 
 ## Desenvolvimento
 
-- app.js: interface e interações do navegador.
-- domain.js: validação, pagamentos, filtros e regras das encomendas.
-- storage.js: leitura e gravação no armazenamento local.
+- public/: página HTML e estilos servidos ao navegador.
+- src/: interface, regras de negócio e armazenamento local.
 - server.mjs: servidor HTTP local.
-- test/: testes de domínio, armazenamento e interface simulada.
-- e2e/ e playwright.config.js: fluxos reais no Chromium e checagens de responsividade.
+- tests/unit/: testes de domínio, armazenamento e interface simulada.
+- tests/e2e/: fluxos reais no Chromium, usabilidade e responsividade.
+- docs/MVP-confeitaria.md: objetivo, fluxo e escopo do produto.
 
 Execute os testes de regra, armazenamento e interface simulada com `npm test`.
 
@@ -45,4 +45,4 @@ O workflow [tests.yml](./.github/workflows/tests.yml) executa os testes automati
 
 Para acompanhar o resultado, abra a aba [Actions](https://github.com/lucasschiavo95/doce-em-dia/actions/workflows/tests.yml) do repositório e selecione a execução mais recente. Uma execução verde indica que os testes passaram. Em caso de falha, abra a etapa correspondente; o relatório HTML e os traces ficam disponíveis para baixar como artefato.
 
-O escopo está descrito em [MVP-confeitaria.md](./MVP-confeitaria.md).
+O escopo está descrito em [MVP-confeitaria.md](./docs/MVP-confeitaria.md).

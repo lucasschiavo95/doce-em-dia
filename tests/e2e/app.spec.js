@@ -179,6 +179,26 @@ test("guia uma pessoa nova pelos exemplos e pela navegação móvel", async ({ p
   await expect(page.getByRole("heading", { name: "Encomendas" })).toBeVisible();
   await page.getByRole("button", { name: "Agenda" }).click();
   await expect(page.getByRole("heading", { name: "Sua semana" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Nova encomenda/ }).first().click();
+  const newOrderDialog = page.getByRole("dialog", { name: "Nova encomenda" });
+  await newOrderDialog.getByLabel("Nome do cliente").fill("Meu primeiro pedido");
+  await newOrderDialog.getByLabel("WhatsApp").fill("(11) 91234-5678");
+  await newOrderDialog.getByLabel("Item", { exact: true }).fill("Bolo de estreia");
+  await newOrderDialog.getByLabel("Qtd.").fill("1");
+  await newOrderDialog.getByLabel("Valor total (R$)").fill("160.00");
+  const today = await page.evaluate(() => {
+    const date = new Date();
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  });
+  await newOrderDialog.getByLabel("Data de entrega").fill(today);
+  await newOrderDialog.getByRole("button", { name: /Salvar encomenda/ }).click();
+
+  await expect(newOrderDialog).toHaveCount(0);
+  await expect(page.locator(".schedule-order").filter({ hasText: "Meu primeiro pedido" })).toBeVisible();
+  const ordersAfterFirstUse = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(ordersAfterFirstUse).toHaveLength(6);
+  expect(ordersAfterFirstUse.some((order) => order.customerName === "Meu primeiro pedido")).toBe(true);
   expect(pageErrors).toEqual([]);
 });
 

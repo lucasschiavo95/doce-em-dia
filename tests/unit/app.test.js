@@ -6,7 +6,7 @@ import { JSDOM } from "jsdom";
 const storageKey = "doce-em-dia.orders.v1";
 
 test("abre a lista de atrasos e mostra o botão Avisar com link e mensagem corretos", async (t) => {
-  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const html = await readFile(new URL("../../public/index.html", import.meta.url), "utf8");
   const dom = new JSDOM(html, { url: "http://localhost" });
   t.after(() => {
     dom.window.close();
@@ -39,7 +39,7 @@ test("abre a lista de atrasos e mostra o botão Avisar com link e mensagem corre
 
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
-  await import(new URL("../app.js?ui-whatsapp-test", import.meta.url).href);
+  await import(new URL("../../src/app.js?ui-whatsapp-test", import.meta.url).href);
 
   document.querySelector(".notification-button").click();
 

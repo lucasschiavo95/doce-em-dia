@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const publicRoot = path.join(root, "public");
+const sourceRoot = path.join(root, "src");
 const port = Number(process.env.PORT || 4173);
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -25,9 +27,14 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const relativePath = pathname === "/" ? "index.html" : pathname.slice(1);
-  const filePath = path.resolve(root, relativePath);
-  if (!filePath.startsWith(root + path.sep) && filePath !== root) {
+  const sourceRequest = pathname.startsWith("/src/");
+  const allowedRoot = sourceRequest ? sourceRoot : publicRoot;
+  const relativePath = pathname === "/"
+    ? "index.html"
+    : sourceRequest ? pathname.slice("/src/".length) : pathname.slice(1);
+  const filePath = path.resolve(allowedRoot, relativePath);
+  const pathFromRoot = path.relative(allowedRoot, filePath);
+  if (pathFromRoot.startsWith("..") || path.isAbsolute(pathFromRoot)) {
     response.writeHead(403);
     response.end("Forbidden");
     return;

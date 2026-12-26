@@ -16,7 +16,7 @@ import {
   recordPayment,
   updateOrder,
   validateOrderDraft
-} from "../domain.js";
+} from "../../src/domain.js";
 
 const validDraft = {
   customerName: "Ana Souza",

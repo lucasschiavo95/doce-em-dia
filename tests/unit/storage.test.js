@@ -6,7 +6,7 @@ import {
   readOrdersBackup,
   saveOrders,
   STORAGE_KEY
-} from "../storage.js";
+} from "../../src/storage.js";
 
 function createMemoryStorage(initial = new Map()) {
   const values = new Map(initial);

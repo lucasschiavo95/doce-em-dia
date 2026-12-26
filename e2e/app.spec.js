@@ -128,6 +128,25 @@ async function uploadBackupFile(page, contents) {
   });
 }
 
+async function startOrderRenderMeasurement(page, expectedRows) {
+  await page.evaluate((rowCount) => {
+    const content = document.getElementById("app-content");
+    window.__orderRenderDuration = null;
+    const startedAt = performance.now();
+    const observer = new MutationObserver(() => {
+      const tableBody = document.getElementById("orders-table-body");
+      if (!tableBody || tableBody.querySelectorAll(".orders-table-row").length !== rowCount) return;
+      window.__orderRenderDuration = performance.now() - startedAt;
+      observer.disconnect();
+    });
+    observer.observe(content, { childList: true, subtree: true });
+  }, expectedRows);
+}
+
+async function getOrderRenderDuration(page) {
+  return page.evaluate(() => window.__orderRenderDuration);
+}
+
 test("guia uma pessoa nova pelos exemplos e pela navegação móvel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const pageErrors = await openFreshApp(page);
@@ -382,6 +401,58 @@ test("edita uma encomenda existente pela tela de detalhes", async ({ page }) => 
   expect(pageErrors).toEqual([]);
 });
 
+test("edita o total de uma encomenda parcialmente paga e preserva pagamentos e saldo", async ({ page }) => {
+  const payments = [
+    { id: "partial-pix", amountCents: 3000, date: "2000-01-01", method: "Pix" },
+    { id: "partial-cash", amountCents: 1500, date: "2000-01-01", method: "Dinheiro" }
+  ];
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({
+    id: "partial-edit-order",
+    customerName: "Ana Parcial",
+    payments
+  })]);
+
+  const details = await openOrderDetails(page, "Ana Parcial");
+  await details.getByRole("button", { name: "Editar" }).click();
+  const editDialog = page.getByRole("dialog", { name: "Editar encomenda" });
+  await editDialog.getByLabel("Valor total (R$)").fill("150.00");
+  await editDialog.getByRole("button", { name: "Salvar alterações" }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toHaveLength(1);
+  expect(orders[0].totalCents).toBe(15000);
+  expect(orders[0].payments).toEqual(payments);
+
+  const updatedDetails = await openOrderDetails(page, "Ana Parcial");
+  await expect(updatedDetails.locator(".payment-summary")).toContainText("150,00");
+  await expect(updatedDetails.locator(".payment-summary")).toContainText("45,00");
+  await expect(updatedDetails.locator(".payment-summary")).toContainText("105,00");
+  await expect(updatedDetails.locator(".payment-history-row")).toHaveCount(2);
+  expect(pageErrors).toEqual([]);
+});
+
+test("impede editar o total abaixo do valor já recebido parcialmente", async ({ page }) => {
+  const payments = [
+    { id: "paid-pix", amountCents: 3000, date: "2000-01-01", method: "Pix" },
+    { id: "paid-cash", amountCents: 3000, date: "2000-01-01", method: "Dinheiro" }
+  ];
+  const original = overdueOrder({ id: "partial-total-limit", payments });
+  const pageErrors = await openAppWithOrders(page, [original]);
+
+  const details = await openOrderDetails(page, "Ana Souza");
+  await details.getByRole("button", { name: "Editar" }).click();
+  const editDialog = page.getByRole("dialog", { name: "Editar encomenda" });
+  await editDialog.getByLabel("Valor total (R$)").fill("50.00");
+  await editDialog.getByRole("button", { name: "Salvar alterações" }).click();
+
+  await expect(editDialog).toBeVisible();
+  await expect(page.locator(".toast-error")).toContainText("O valor recebido não pode ser maior que o total.");
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([original]);
+  expect(pageErrors).toEqual([]);
+});
+
 test("duplica uma encomenda pela tela de detalhes sem copiar os pagamentos", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, [overdueOrder({
     id: "source-order",
@@ -527,18 +598,20 @@ test("mede a renderização e busca em uma lista de 3000 encomendas", async ({ p
   const orderCount = 3000;
   const pageErrors = await openAppWithOrders(page, performanceOrders(orderCount));
 
-  const renderStartedAt = await page.evaluate(() => performance.now());
+  await startOrderRenderMeasurement(page, orderCount);
   await page.locator('.nav-item[data-view="orders"]').click();
   const rows = page.locator(".orders-table-row");
   await expect(rows).toHaveCount(orderCount, { timeout: 15_000 });
-  const renderDuration = await page.evaluate((startedAt) => performance.now() - startedAt, renderStartedAt);
-  expect(renderDuration, "rendering 3000 orders should take less than 8 seconds").toBeLessThan(8_000);
+  const renderDuration = await getOrderRenderDuration(page);
+  expect(typeof renderDuration).toBe("number");
+  expect(renderDuration, "rendering 3000 orders should take less than 5 seconds").toBeLessThan(5_000);
 
-  const filterStartedAt = await page.evaluate(() => performance.now());
+  await startOrderRenderMeasurement(page, 1);
   await page.getByRole("searchbox", { name: "Buscar por cliente ou telefone" }).fill("Cliente 2999");
   await expect(rows).toHaveCount(1, { timeout: 10_000 });
   await expect(rows.first()).toContainText("Cliente 2999");
-  const filterDuration = await page.evaluate((startedAt) => performance.now() - startedAt, filterStartedAt);
+  const filterDuration = await getOrderRenderDuration(page);
+  expect(typeof filterDuration).toBe("number");
   expect(filterDuration, "filtering 3000 orders should take less than 5 seconds").toBeLessThan(5_000);
   expect(pageErrors).toEqual([]);
 });

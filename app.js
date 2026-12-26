@@ -56,6 +56,8 @@ const state = {
   searchTerm: "",
   statusFilter: "todos",
   sortMode: "date",
+  deliveryFrom: "",
+  deliveryTo: "",
   selectedDay: getTodayISO(),
   openOrderId: null
 };
@@ -206,11 +208,16 @@ function renderEmptyState(title, description, iconName) {
 function renderOrders() {
   const orders = getFilteredOrders();
   const filterTabs = [["todos","Todas"],["orcamento","Orçamento"],["confirmado","Confirmadas"],["em-producao","Em produção"],["pronto","Prontas"],["entregue","Entregues"],["cancelado","Canceladas"]];
-  const rows = orders.length ? orders.map(renderOrderTableRow).join("") : '<div class="no-results">' + (state.searchTerm ? "Nenhuma encomenda encontrada para essa busca." : "Nenhuma encomenda nesta etapa.") + '</div>';
+  const hasFilters = state.searchTerm || state.statusFilter !== "todos" || state.deliveryFrom || state.deliveryTo;
+  const rows = orders.length ? orders.map(renderOrderTableRow).join("") : '<div class="no-results">' + (hasFilters ? "Nenhuma encomenda corresponde aos filtros." : "Nenhuma encomenda cadastrada.") + '</div>';
+  const clearDateButton = state.deliveryFrom || state.deliveryTo
+    ? '<button class="delivery-filter-clear" type="button" data-action="clear-delivery-dates">Limpar</button>'
+    : "";
   return '<section class="page-heading"><div><p class="eyebrow">Tudo combinado, tudo registrado</p><h2>Encomendas</h2><p>Pedidos, detalhes e pagamentos da sua confeitaria.</p></div><button class="primary-button" type="button" data-action="new-order">' + icon("plus") + ' Nova encomenda</button></section>' +
-    '<section class="panel"><div class="orders-toolbar"><div class="filter-tabs" role="tablist" aria-label="Filtrar por etapa">' +
+    '<section class="panel"><div class="orders-toolbar"><div class="orders-toolbar-main"><div class="filter-tabs" role="tablist" aria-label="Filtrar por etapa">' +
     filterTabs.map(function (item) { return '<button class="filter-tab' + (state.statusFilter === item[0] ? " is-active" : "") + '" type="button" role="tab" aria-selected="' + (state.statusFilter === item[0]) + '" data-action="filter-status" data-status="' + item[0] + '">' + item[1] + '</button>'; }).join("") +
     '</div><select class="sort-select" id="sort-order" aria-label="Ordenar encomendas"><option value="date"' + (state.sortMode === "date" ? " selected" : "") + '>Entrega mais próxima</option><option value="newest"' + (state.sortMode === "newest" ? " selected" : "") + '>Mais recentes</option><option value="value"' + (state.sortMode === "value" ? " selected" : "") + '>Maior valor</option></select></div>' +
+    '<div class="delivery-date-filter"><span class="delivery-filter-label">Data de entrega</span><label class="delivery-date-field"><span>De</span><input id="delivery-from" type="date" value="' + escapeHtml(state.deliveryFrom) + '" aria-label="Data de entrega inicial"></label><label class="delivery-date-field"><span>Até</span><input id="delivery-to" type="date" value="' + escapeHtml(state.deliveryTo) + '" aria-label="Data de entrega final"></label>' + clearDateButton + '</div></div>' +
     '<div class="orders-table-head"><span>Cliente / encomenda</span><span>Data de entrega</span><span>Valor</span><span>Pagamento</span><span>Etapa</span><span></span></div><div id="orders-table-body">' + rows + '</div></section>';
 }
 function renderOrderTableRow(order) {
@@ -452,6 +459,10 @@ function handleAction(actionElement) {
   } else if (action === "filter-status") {
     state.statusFilter = actionElement.dataset.status;
     content.innerHTML = renderOrders();
+  } else if (action === "clear-delivery-dates") {
+    state.deliveryFrom = "";
+    state.deliveryTo = "";
+    content.innerHTML = renderOrders();
   } else if (action === "select-day") {
     state.selectedDay = actionElement.dataset.date;
     content.innerHTML = renderSchedule();
@@ -482,6 +493,11 @@ document.addEventListener("submit", function (event) {
   else if (event.target.id === "payment-form") { event.preventDefault(); handlePaymentSubmit(event.target); }
 });
 document.addEventListener("change", function (event) {
+  if (event.target.id === "delivery-from" || event.target.id === "delivery-to") {
+    state.deliveryFrom = document.getElementById("delivery-from").value;
+    state.deliveryTo = document.getElementById("delivery-to").value;
+    content.innerHTML = renderOrders();
+  }
   if (event.target.id === "detail-status") {
     const order = state.orders.find(function (item) { return item.id === event.target.dataset.id; });
     if (!order) return;

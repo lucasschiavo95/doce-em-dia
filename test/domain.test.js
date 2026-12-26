@@ -240,6 +240,22 @@ test("busca telefone com ou sem formatação e aceita trechos do número", () =>
   assert.deepEqual(filterOrders(orders, { searchTerm: "777123" }), []);
 });
 
+test("filtra encomendas por intervalo de entrega inclusivo", () => {
+  const orders = [
+    { id: "before", deliveryDate: "2026-12-28", status: "confirmado", totalCents: 1000 },
+    { id: "start", deliveryDate: "2026-12-29", status: "pronto", totalCents: 2000 },
+    { id: "end", deliveryDate: "2026-12-30", status: "confirmado", totalCents: 3000 },
+    { id: "after", deliveryDate: "2026-12-31", status: "entregue", totalCents: 4000 },
+    { id: "without-date", status: "confirmado", totalCents: 5000 }
+  ];
+
+  assert.deepEqual(filterOrders(orders, { deliveryFrom: "2026-12-29", deliveryTo: "2026-12-30" }).map((order) => order.id), ["start", "end"]);
+  assert.deepEqual(filterOrders(orders, { deliveryFrom: "2026-12-30" }).map((order) => order.id), ["end", "after"]);
+  assert.deepEqual(filterOrders(orders, { deliveryTo: "2026-12-29" }).map((order) => order.id), ["before", "start"]);
+  assert.deepEqual(filterOrders(orders, { statusFilter: "confirmado", deliveryFrom: "2026-12-29", deliveryTo: "2026-12-31" }).map((order) => order.id), ["end"]);
+  assert.deepEqual(filterOrders(orders, { deliveryFrom: "2026-12-31", deliveryTo: "2026-12-28" }), []);
+});
+
 test("ordena a lista por data, criação ou valor", () => {
   const orders = [
     { id: "a", deliveryDate: "2026-12-30", totalCents: 3000, createdAt: "2026-12-25T10:00:00Z" },

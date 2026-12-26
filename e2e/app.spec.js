@@ -76,6 +76,18 @@ function backupOrder(overrides = {}) {
   };
 }
 
+async function uploadBackupFile(page, contents) {
+  await page.locator(".help-button").click();
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Restaurar cópia" }).click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles({
+    name: "arquivo-invalido.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(contents)
+  });
+}
+
 test("guia uma pessoa nova pelos exemplos e pela navegação móvel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const pageErrors = await openFreshApp(page);
@@ -200,25 +212,54 @@ test("mantém as encomendas atuais quando a restauração é cancelada", async (
   expect(pageErrors).toEqual([]);
 });
 
-test("recusa arquivo de cópia inválido sem alterar as encomendas", async ({ page }) => {
-  const existing = [overdueOrder({ id: "keep-on-invalid" })];
-  const pageErrors = await openAppWithOrders(page, existing);
-  await page.locator(".help-button").click();
-  const fileChooserPromise = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Restaurar cópia" }).click();
-  const fileChooser = await fileChooserPromise;
-  await fileChooser.setFiles({
-    name: "arquivo-invalido.json",
-    mimeType: "application/json",
-    buffer: Buffer.from("{ invalido")
-  });
+const invalidBackupCases = [
+  {
+    description: "JSON malformado",
+    contents: "{ invalido",
+    message: "O arquivo não contém uma cópia válida."
+  },
+  {
+    description: "formato desconhecido",
+    contents: JSON.stringify({ ...JSON.parse(backupFile([backupOrder()])), format: "outro-app" }),
+    message: "O arquivo não contém uma cópia válida do Doce em Dia."
+  },
+  {
+    description: "versão incompatível",
+    contents: JSON.stringify({ ...JSON.parse(backupFile([backupOrder()])), version: 2 }),
+    message: "O arquivo não contém uma cópia válida do Doce em Dia."
+  },
+  {
+    description: "encomenda inválida",
+    contents: backupFile([backupOrder({ deliveryDate: "2027-02-30" })]),
+    message: "O arquivo não contém uma cópia válida do Doce em Dia."
+  },
+  {
+    description: "IDs repetidos",
+    contents: backupFile([backupOrder(), backupOrder()]),
+    message: "A cópia tem encomendas repetidas e não pode ser restaurada."
+  }
+];
 
-  await expect(page.locator(".toast-error")).toContainText("O arquivo não contém uma cópia válida.");
-  await expect(page.getByRole("dialog", { name: "Um jeito simples de se organizar" })).toBeVisible();
-  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
-  expect(orders).toEqual(existing);
-  expect(pageErrors).toEqual([]);
-});
+for (const invalidBackup of invalidBackupCases) {
+  test(`recusa cópia com ${invalidBackup.description} sem alterar as encomendas`, async ({ page }) => {
+    const existing = [overdueOrder({ id: "keep-on-invalid" })];
+    const pageErrors = await openAppWithOrders(page, existing);
+    const confirmationDialogs = [];
+    page.on("dialog", async (dialog) => {
+      confirmationDialogs.push(dialog.type);
+      await dialog.dismiss();
+    });
+
+    await uploadBackupFile(page, invalidBackup.contents);
+
+    await expect(page.locator(".toast-error")).toContainText(invalidBackup.message);
+    await expect(page.getByRole("dialog", { name: "Um jeito simples de se organizar" })).toBeVisible();
+    const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+    expect(orders).toEqual(existing);
+    expect(confirmationDialogs).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
+}
 
 async function openOrderDetails(page, customerName) {
   await page.locator(".overdue-row").filter({ hasText: customerName }).click();

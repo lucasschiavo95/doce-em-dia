@@ -76,6 +76,22 @@ function backupOrder(overrides = {}) {
   };
 }
 
+function performanceOrders(count) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: "performance-order-" + index,
+    customerName: "Cliente " + index,
+    phone: "11987654321",
+    deliveryDate: "2030-01-10",
+    deliveryTime: "12:00",
+    items: [{ name: "Bolo de teste", quantity: 1, details: "" }],
+    notes: "",
+    totalCents: 12000,
+    status: "confirmado",
+    payments: [],
+    createdAt: "2026-12-20T12:00:00.000Z"
+  }));
+}
+
 async function uploadBackupFile(page, contents) {
   await page.locator(".help-button").click();
   const fileChooserPromise = page.waitForEvent("filechooser");
@@ -480,5 +496,25 @@ test("mantém navegação e conteúdo sem rolagem horizontal em celular, tablet 
   expect(orderDialogBox).not.toBeNull();
   expect(orderDialogBox.x).toBeGreaterThanOrEqual(0);
   expect(orderDialogBox.x + orderDialogBox.width).toBeLessThanOrEqual(320);
+  expect(pageErrors).toEqual([]);
+});
+
+test("mede a renderização e busca em uma lista de 3000 encomendas", async ({ page }) => {
+  const orderCount = 3000;
+  const pageErrors = await openAppWithOrders(page, performanceOrders(orderCount));
+
+  const renderStartedAt = await page.evaluate(() => performance.now());
+  await page.locator('.nav-item[data-view="orders"]').click();
+  const rows = page.locator(".orders-table-row");
+  await expect(rows).toHaveCount(orderCount, { timeout: 15_000 });
+  const renderDuration = await page.evaluate((startedAt) => performance.now() - startedAt, renderStartedAt);
+  expect(renderDuration, "rendering 3000 orders should take less than 8 seconds").toBeLessThan(8_000);
+
+  const filterStartedAt = await page.evaluate(() => performance.now());
+  await page.getByRole("searchbox", { name: "Buscar por cliente ou telefone" }).fill("Cliente 2999");
+  await expect(rows).toHaveCount(1, { timeout: 10_000 });
+  await expect(rows.first()).toContainText("Cliente 2999");
+  const filterDuration = await page.evaluate((startedAt) => performance.now() - startedAt, filterStartedAt);
+  expect(filterDuration, "filtering 3000 orders should take less than 5 seconds").toBeLessThan(5_000);
   expect(pageErrors).toEqual([]);
 });

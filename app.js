@@ -129,9 +129,14 @@ function orderDescription(order) {
 function makeId() {
   return createId();
 }
-function saveOrders() {
-  try { persistOrders(browserStorage, state.orders); }
-  catch (error) { showToast("Não foi possível salvar neste navegador."); }
+function saveOrders(orders = state.orders) {
+  try {
+    persistOrders(browserStorage, orders);
+    return true;
+  } catch {
+    showToast("Não foi possível salvar neste navegador.", "error");
+    return false;
+  }
 }
 function activeOrders() {
   return getActiveOrders(state.orders);
@@ -394,11 +399,12 @@ function focusModalCloseButton() {
   const closeButton = modalRoot.querySelector(".modal-close");
   if (closeButton) closeButton.focus();
 }
-function showToast(message) {
+function showToast(message, type) {
   const region = document.getElementById("toast-region");
   const toast = document.createElement("div");
-  toast.className = "toast";
-  toast.innerHTML = '<span class="toast-mark">' + icon("check") + '</span><span>' + escapeHtml(message) + '</span>';
+  const isError = type === "error";
+  toast.className = "toast" + (isError ? " toast-error" : "");
+  toast.innerHTML = '<span class="toast-mark">' + icon(isError ? "close" : "check") + '</span><span>' + escapeHtml(message) + '</span>';
   region.appendChild(toast);
   window.setTimeout(function () { toast.remove(); }, 3200);
 }
@@ -423,20 +429,21 @@ function handleOrderSubmit(form) {
   if (form.dataset.editId) {
     const currentOrder = state.orders.find(function (item) { return item.id === form.dataset.editId; });
     if (!currentOrder) {
-      showToast("Esta encomenda não está mais disponível.");
+      showToast("Esta encomenda não está mais disponível.", "error");
       return;
     }
     let updatedOrder;
     try {
       updatedOrder = updateOrder(currentOrder, draft);
     } catch (error) {
-      showToast(error.message);
+      showToast(error.message, "error");
       return;
     }
-    state.orders = state.orders.map(function (item) {
+    const nextOrders = state.orders.map(function (item) {
       return item.id === updatedOrder.id ? updatedOrder : item;
     });
-    saveOrders();
+    if (!saveOrders(nextOrders)) return;
+    state.orders = nextOrders;
     closeModal();
     render();
     showToast("Alterações salvas.");
@@ -445,7 +452,7 @@ function handleOrderSubmit(form) {
 
   const paidNowCents = moneyInputToCents(data.get("paidNow"));
   const validation = validateOrderDraft({ ...draft, paidNowCents: paidNowCents });
-  if (!validation.valid) { showToast(validation.errors[0]); return; }
+  if (!validation.valid) { showToast(validation.errors[0], "error"); return; }
   const order = {
     id: makeId(), customerName: draft.customerName.trim(), phone: String(draft.phone || "").trim(),
     deliveryDate: draft.deliveryDate, deliveryTime: draft.deliveryTime, items: items, notes: String(draft.notes || "").trim(),
@@ -453,8 +460,9 @@ function handleOrderSubmit(form) {
     payments: paidNowCents > 0 ? [{ id: makeId(), amountCents: paidNowCents, date: todayISO(), method: data.get("paymentMethod") }] : [],
     createdAt: new Date().toISOString()
   };
-  state.orders.push(order);
-  saveOrders();
+  const nextOrders = state.orders.concat(order);
+  if (!saveOrders(nextOrders)) return;
+  state.orders = nextOrders;
   closeModal();
   render();
   showToast("Encomenda salva. Está na sua agenda.");
@@ -468,13 +476,14 @@ function handlePaymentSubmit(form) {
   try {
     updatedOrder = recordPayment(order, { id: makeId(), amountCents: amountCents, date: todayISO(), method: data.get("method") });
   } catch (error) {
-    showToast(error.message);
+    showToast(error.message, "error");
     return;
   }
-  state.orders = state.orders.map(function (item) {
+  const nextOrders = state.orders.map(function (item) {
     return item.id === updatedOrder.id ? updatedOrder : item;
   });
-  saveOrders();
+  if (!saveOrders(nextOrders)) return;
+  state.orders = nextOrders;
   openOrder(order.id);
   render();
   showToast("Pagamento registrado.");
@@ -503,7 +512,7 @@ function handleAction(actionElement) {
     const list = document.getElementById("item-editor-list");
     const row = actionElement.closest("[data-item-editor]");
     if (list && row && list.querySelectorAll("[data-item-editor]").length > 1) row.remove();
-    else if (row) showToast("A encomenda precisa ter pelo menos um item.");
+    else if (row) showToast("A encomenda precisa ter pelo menos um item.", "error");
   } else if (action === "clear-delivery-dates") {
     state.deliveryFrom = "";
     state.deliveryTo = "";
@@ -514,8 +523,9 @@ function handleAction(actionElement) {
   } else if (action === "delete-order") {
     const order = state.orders.find(function (item) { return item.id === actionElement.dataset.id; });
     if (order && window.confirm("Excluir a encomenda de " + order.customerName + "? Essa ação não pode ser desfeita.")) {
-      state.orders = state.orders.filter(function (item) { return item.id !== order.id; });
-      saveOrders();
+      const nextOrders = state.orders.filter(function (item) { return item.id !== order.id; });
+      if (!saveOrders(nextOrders)) return;
+      state.orders = nextOrders;
       closeModal();
       render();
       showToast("Encomenda excluída.");
@@ -570,8 +580,14 @@ document.addEventListener("change", function (event) {
   if (event.target.id === "detail-status") {
     const order = state.orders.find(function (item) { return item.id === event.target.dataset.id; });
     if (!order) return;
-    order.status = event.target.value;
-    saveOrders();
+    const nextOrders = state.orders.map(function (item) {
+      return item.id === order.id ? { ...item, status: event.target.value } : item;
+    });
+    if (!saveOrders(nextOrders)) {
+      openOrder(order.id);
+      return;
+    }
+    state.orders = nextOrders;
     openOrder(order.id);
     render();
     showToast("Etapa atualizada.");

@@ -289,6 +289,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .toast-region { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: grid; gap: 8px; }
 .toast { display: flex; align-items: center; gap: 9px; min-width: 220px; max-width: min(350px,calc(100vw - 30px)); padding: 11px 13px; border: 1px solid #e7e4db; border-radius: 9px; color: #4d4b44; background: var(--paper); box-shadow: var(--shadow); font-size: 10px; animation: rise-in .16s ease-out; }
 .toast-mark { width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; color: var(--green); background: var(--green-soft); }
+.toast-error .toast-mark { color: #b7584c; background: #fae8e3; }
 .toast-mark svg { width: 11px; height: 11px; }
 .mobile-nav { display: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }

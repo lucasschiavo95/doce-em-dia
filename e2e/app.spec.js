@@ -12,6 +12,21 @@ async function openAppWithOrders(page, orders) {
   return pageErrors;
 }
 
+async function openAppWithFailingWrites(page, orders) {
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.addInitScript(({ key, value }) => {
+    window.localStorage.setItem(key, JSON.stringify(value));
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (itemKey, itemValue) {
+      if (itemKey === key) throw new DOMException("Quota exceeded", "QuotaExceededError");
+      return originalSetItem.call(this, itemKey, itemValue);
+    };
+  }, { key: storageKey, value: orders });
+  await page.goto("/");
+  return pageErrors;
+}
+
 async function openFreshApp(page) {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -91,6 +106,30 @@ test("cria uma encomenda e encontra o cliente pela busca de telefone", async ({ 
   expect(pageErrors).toEqual([]);
 });
 
+test("mantém o formulário aberto e informa quando o navegador não salva a encomenda", async ({ page }) => {
+  const pageErrors = await openAppWithFailingWrites(page, []);
+
+  await page.getByRole("button", { name: /Nova encomenda/ }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Nova encomenda" });
+  await dialog.getByLabel("Nome do cliente").fill("Beatriz Sem Espaço");
+  await dialog.getByLabel("Item", { exact: true }).fill("Bolo de teste");
+  await dialog.getByLabel("Qtd.").fill("1");
+  await dialog.getByLabel("Valor total (R$)").fill("150.00");
+  const today = await page.evaluate(() => {
+    const date = new Date();
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  });
+  await dialog.getByLabel("Data de entrega").fill(today);
+  await dialog.getByRole("button", { name: /Salvar encomenda/ }).click();
+
+  await expect(dialog).toBeVisible();
+  await expect(page.locator(".toast-error")).toContainText("Não foi possível salvar neste navegador.");
+  await expect(page.locator(".toast:not(.toast-error)")).toHaveCount(0);
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
 test("edita uma encomenda existente pela tela de detalhes", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, [overdueOrder({
     id: "edit-order",
@@ -147,6 +186,35 @@ test("duplica uma encomenda pela tela de detalhes sem copiar os pagamentos", asy
   });
   expect(copy.items).toEqual(original.items.map((item) => ({ ...item, details: item.details || "" })));
   expect(copy.deliveryDate).not.toBe("2000-01-01");
+  expect(pageErrors).toEqual([]);
+});
+
+test("mantém a encomenda quando a exclusão é cancelada", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "kept-order", customerName: "Ana Mantida" })]);
+  const details = await openOrderDetails(page, "Ana Mantida");
+  page.once("dialog", (dialog) => dialog.dismiss());
+
+  await details.getByRole("button", { name: "Excluir pedido" }).click();
+
+  await expect(details).toBeVisible();
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toHaveLength(1);
+  expect(orders[0].id).toBe("kept-order");
+  expect(pageErrors).toEqual([]);
+});
+
+test("exclui a encomenda após confirmação", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "deleted-order", customerName: "Ana Excluída" })]);
+  const details = await openOrderDetails(page, "Ana Excluída");
+  page.once("dialog", (dialog) => dialog.accept());
+
+  await details.getByRole("button", { name: "Excluir pedido" }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Nenhuma encomenda atrasada" })).toBeVisible();
+  await expect(page.getByText("Encomenda excluída.")).toBeVisible();
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
 

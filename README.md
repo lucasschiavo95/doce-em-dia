@@ -19,6 +19,7 @@ O app não usa dependências externas. As encomendas são salvas no armazenament
 - Edição de encomendas com preservação do histórico de pagamentos.
 - Duplicação de encomendas em um novo formulário, sem reutilizar pagamentos.
 - Agenda semanal e filtros de etapa.
+- Busca por nome do cliente ou número de telefone.
 - Registro de pagamentos e cálculo automático do saldo.
 - Resumo da encomenda preparado para compartilhar pelo WhatsApp.
 

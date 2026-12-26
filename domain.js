@@ -106,7 +106,10 @@ function matchesSearch(order, term) {
   }).join(" ");
   const searchText = [order.customerName, order.phone, orderDescription(order), details, order.notes]
     .join(" ").toLocaleLowerCase("pt-BR");
-  return searchText.includes(term.toLocaleLowerCase("pt-BR"));
+  const normalizedTerm = term.replace(/\D/g, "");
+  const normalizedPhone = String(order.phone || "").replace(/\D/g, "");
+  return searchText.includes(term.toLocaleLowerCase("pt-BR"))
+    || (normalizedTerm.length >= 3 && normalizedPhone.includes(normalizedTerm));
 }
 
 export function filterOrders(orders, options = {}) {

@@ -228,6 +228,18 @@ test("filtra encomendas por cliente, detalhes e etapa", () => {
   assert.deepEqual(filterOrders(orders, { statusFilter: "pronto" }).map((order) => order.id), ["2"]);
 });
 
+test("busca telefone com ou sem formatação e aceita trechos do número", () => {
+  const orders = [
+    { id: "phone-1", customerName: "Marina Costa", phone: "(11) 99876-5432", deliveryDate: "2026-12-29", status: "confirmado", items: [] },
+    { id: "phone-2", customerName: "Paula Souza", phone: "11995550000", deliveryDate: "2026-12-30", status: "pronto", items: [] }
+  ];
+
+  assert.deepEqual(filterOrders(orders, { searchTerm: "11998765432" }).map((order) => order.id), ["phone-1"]);
+  assert.deepEqual(filterOrders(orders, { searchTerm: "9987654" }).map((order) => order.id), ["phone-1"]);
+  assert.deepEqual(filterOrders(orders, { searchTerm: "(11) 99555-0000" }).map((order) => order.id), ["phone-2"]);
+  assert.deepEqual(filterOrders(orders, { searchTerm: "777123" }), []);
+});
+
 test("ordena a lista por data, criação ou valor", () => {
   const orders = [
     { id: "a", deliveryDate: "2026-12-30", totalCents: 3000, createdAt: "2026-12-25T10:00:00Z" },

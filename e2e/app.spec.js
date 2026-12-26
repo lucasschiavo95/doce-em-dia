@@ -27,6 +27,13 @@ function overdueOrder(overrides = {}) {
   };
 }
 
+async function openOrderDetails(page, customerName) {
+  await page.locator(".overdue-row").filter({ hasText: customerName }).click();
+  const dialog = page.getByRole("dialog", { name: "Detalhes da encomenda" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 test("cria uma encomenda e encontra o cliente pela busca de telefone", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, []);
 
@@ -48,6 +55,65 @@ test("cria uma encomenda e encontra o cliente pela busca de telefone", async ({ 
   await page.getByRole("searchbox", { name: "Buscar por cliente ou telefone" }).fill("11912345678");
   await expect(page.getByText("Beatriz Teste")).toBeVisible();
   await expect(page.getByText("Bolo de morango")).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});
+
+test("edita uma encomenda existente pela tela de detalhes", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({
+    id: "edit-order",
+    customerName: "Ana Original",
+    items: [{ name: "Bolo de baunilha", quantity: 1 }],
+    payments: [{ id: "payment-kept", amountCents: 4000, date: "2000-01-01", method: "Pix" }]
+  })]);
+
+  const details = await openOrderDetails(page, "Ana Original");
+  await details.getByRole("button", { name: "Editar" }).click();
+  const editDialog = page.getByRole("dialog", { name: "Editar encomenda" });
+  await expect(editDialog).toBeVisible();
+  await editDialog.getByLabel("Nome do cliente").fill("Ana Atualizada");
+  await editDialog.getByLabel("Item", { exact: true }).fill("Bolo de limão");
+  await editDialog.getByRole("button", { name: "Salvar alterações" }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".overdue-row")).toContainText("Ana Atualizada");
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toHaveLength(1);
+  expect(orders[0]).toMatchObject({ id: "edit-order", customerName: "Ana Atualizada", phone: "(11) 98765-4321" });
+  expect(orders[0].items[0].name).toBe("Bolo de limão");
+  expect(orders[0].payments).toEqual([{ id: "payment-kept", amountCents: 4000, date: "2000-01-01", method: "Pix" }]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("duplica uma encomenda pela tela de detalhes sem copiar os pagamentos", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({
+    id: "source-order",
+    customerName: "Ana Souza",
+    payments: [{ id: "source-payment", amountCents: 4000, date: "2000-01-01", method: "Pix" }]
+  })]);
+
+  const details = await openOrderDetails(page, "Ana Souza");
+  await details.getByRole("button", { name: "Duplicar" }).click();
+  const duplicateDialog = page.getByRole("dialog", { name: "Duplicar encomenda" });
+  await expect(duplicateDialog).toBeVisible();
+  await expect(duplicateDialog.getByLabel("Recebido agora (R$)")).toHaveValue("0");
+  await expect(duplicateDialog.getByLabel("Etapa")).toHaveValue("orcamento");
+  await duplicateDialog.getByRole("button", { name: "Criar cópia" }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toHaveLength(2);
+  const original = orders.find((order) => order.id === "source-order");
+  const copy = orders.find((order) => order.id !== "source-order");
+  expect(original.payments).toHaveLength(1);
+  expect(copy).toMatchObject({
+    customerName: "Ana Souza",
+    phone: "(11) 98765-4321",
+    status: "orcamento",
+    totalCents: 12000,
+    payments: []
+  });
+  expect(copy.items).toEqual(original.items.map((item) => ({ ...item, details: item.details || "" })));
+  expect(copy.deliveryDate).not.toBe("2000-01-01");
   expect(pageErrors).toEqual([]);
 });
 

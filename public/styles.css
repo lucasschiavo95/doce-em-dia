@@ -739,9 +739,14 @@ body { font-size: 1rem; line-height: 1.5; }
 }
 
 @media (max-width: 380px) {
-  .topbar { padding-right: 12px; padding-left: 12px; }
+  .topbar { padding-right: 10px; padding-left: 10px; }
+  .mobile-brand { min-width: 0; gap: 6px; }
+  .mobile-brand strong { font-size: 1.125rem; white-space: nowrap; }
+  .brand-mark.small { width: 26px; height: 26px; }
+  .topbar-actions { min-width: 0; gap: 4px; }
+  .topbar-actions .icon-button { width: 36px; height: 36px; flex: 0 0 36px; }
   .content { padding-right: 12px; padding-left: 12px; }
   .stat-card { min-height: 112px; }
   .stat-card:nth-child(3) { min-height: 94px; }
-  .quick-search { width: min(135px, 35vw); }
+  .quick-search { width: min(88px, 27vw); min-width: 0; flex: 0 1 88px; gap: 5px; padding: 0 6px; }
 }

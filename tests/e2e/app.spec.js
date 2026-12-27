@@ -438,6 +438,14 @@ async function openOrderDetails(page, customerName) {
   return dialog;
 }
 
+async function openOrderDetailsFromOrdersList(page, orderId) {
+  await page.locator('.nav-item[data-view="orders"]').click();
+  await page.locator('[data-action="open-order"][data-id="' + orderId + '"]').click();
+  const dialog = page.getByRole("dialog", { name: "Detalhes da encomenda" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 test("cria uma encomenda e encontra o cliente pela busca de telefone", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, []);
 
@@ -847,6 +855,67 @@ test("exclui a encomenda após confirmação", async ({ page }) => {
   await expect(page.getByText("Encomenda excluída.")).toBeVisible();
   const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
   expect(orders).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("mantém uma encomenda cancelada quando a exclusão é cancelada", async ({ page }) => {
+  const original = overdueOrder({
+    id: "cancelled-delete-dismissed",
+    customerName: "Ana Cancelada Mantida",
+    status: "cancelado"
+  });
+  const pageErrors = await openAppWithOrders(page, [original]);
+  const details = await openOrderDetailsFromOrdersList(page, original.id);
+  page.once("dialog", (dialog) => dialog.dismiss());
+
+  await details.getByRole("button", { name: "Excluir pedido" }).click();
+
+  await expect(details).toBeVisible();
+  await expect(details.locator("#detail-status")).toHaveValue("cancelado");
+  await expect(page.locator(".orders-table-row")).toHaveCount(1);
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([original]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("exclui uma encomenda cancelada após confirmação e mantém as outras", async ({ page }) => {
+  const cancelled = overdueOrder({
+    id: "cancelled-delete-confirmed",
+    customerName: "Ana Cancelada Excluída",
+    status: "cancelado"
+  });
+  const kept = overdueOrder({ id: "order-kept-after-cancelled-delete", customerName: "Ana Continua" });
+  const pageErrors = await openAppWithOrders(page, [cancelled, kept]);
+  const details = await openOrderDetailsFromOrdersList(page, cancelled.id);
+  page.once("dialog", (dialog) => dialog.accept());
+
+  await details.getByRole("button", { name: "Excluir pedido" }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".orders-table-row")).toHaveCount(1);
+  await expect(page.locator(".orders-table-row")).toContainText("Ana Continua");
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([kept]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("mantém a encomenda cancelada se não consegue salvar a exclusão", async ({ page }) => {
+  const original = overdueOrder({
+    id: "cancelled-delete-save-failure",
+    customerName: "Ana Cancelada Sem Gravação",
+    status: "cancelado"
+  });
+  const pageErrors = await openAppWithFailingWrites(page, [original]);
+  const details = await openOrderDetailsFromOrdersList(page, original.id);
+  page.once("dialog", (dialog) => dialog.accept());
+
+  await details.getByRole("button", { name: "Excluir pedido" }).click();
+
+  await expect(details).toBeVisible();
+  await expect(page.locator(".toast-error")).toContainText("salvar neste navegador");
+  await expect(page.locator(".orders-table-row")).toHaveCount(1);
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([original]);
   expect(pageErrors).toEqual([]);
 });
 

@@ -758,6 +758,36 @@ test("mantém a encomenda ativa quando não consegue salvar o cancelamento", asy
   expect(pageErrors).toEqual([]);
 });
 
+for (const nextStatus of ["orcamento", "em-producao", "pronto", "entregue"]) {
+  test("altera pela interface uma encomenda cancelada para " + nextStatus, async ({ page }) => {
+    const payments = [{ id: "status-change-payment", amountCents: 3000, date: "2000-01-01", method: "Pix" }];
+    const orderId = "cancelled-to-" + nextStatus;
+    const original = overdueOrder({
+      id: orderId,
+      customerName: "Ana Etapa " + nextStatus,
+      status: "cancelado",
+      payments
+    });
+    const pageErrors = await openAppWithOrders(page, [original]);
+    await page.locator('.nav-item[data-view="orders"]').click();
+    await page.locator('[data-action="open-order"][data-id="' + orderId + '"]').click();
+    const details = page.getByRole("dialog", { name: "Detalhes da encomenda" });
+    await expect(details).toBeVisible();
+    await expect(details.locator("#detail-status")).toHaveValue("cancelado");
+
+    await details.locator("#detail-status").selectOption(nextStatus);
+
+    await expect(details.locator("#detail-status")).toHaveValue(nextStatus);
+    await expect(page.locator(".toast")).toContainText("Etapa atualizada.");
+    await expect(details.locator(".payment-history-row")).toHaveCount(1);
+    await expect(details.locator(".payment-summary")).toContainText("90,00");
+    const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+    expect(orders).toEqual([{ ...original, status: nextStatus }]);
+    expect(orders[0].payments).toEqual(payments);
+    expect(pageErrors).toEqual([]);
+  });
+}
+
 test("duplica uma encomenda pela tela de detalhes sem copiar os pagamentos", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, [overdueOrder({
     id: "source-order",

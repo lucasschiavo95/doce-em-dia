@@ -55,11 +55,11 @@ const ICONS = {
 const THEME_STORAGE_KEY = "doce-em-dia.theme.v1";
 const DEMO_NOTICE_STORAGE_KEY = "doce-em-dia.demo-notice.v1";
 const DEMO_ORDER_SIGNATURES = [
-  ["Ana Souza", "Bolo de chocolate"],
-  ["Camila Ribeiro", "Kit festa tropical"],
-  ["Beatriz Lima", "Bolo red velvet"],
-  ["Juliana Martins", "Bolo de aniversário"],
-  ["Marina Costa", "Caixa de doces finos"]
+  ["Ana Souza", "Bolo de chocolate", "11987654321"],
+  ["Camila Ribeiro", "Kit festa tropical", "11991234567"],
+  ["Beatriz Lima", "Bolo red velvet", "11993456789"],
+  ["Juliana Martins", "Bolo de aniversário", "11994567890"],
+  ["Marina Costa", "Caixa de doces finos", "11995678901"]
 ];
 
 function icon(name, className) {
@@ -77,6 +77,18 @@ function loadTheme(storage) {
   catch { return "light"; }
 }
 
+function matchesDemoOrder(order, signature) {
+  if (!order) return false;
+  const [customerName, itemName, phone] = signature;
+  return order.customerName === customerName && order.phone === phone
+    && Array.isArray(order.items) && order.items.some(function (item) { return item.name === itemName; });
+}
+function getDemoOrders(orders) {
+  return orders.filter(function (order) {
+    return DEMO_ORDER_SIGNATURES.some(function (signature) { return matchesDemoOrder(order, signature); });
+  });
+}
+
 const browserStorage = getBrowserStorage();
 function readStoredOrderSummary(storage) {
   try {
@@ -84,11 +96,8 @@ function readStoredOrderSummary(storage) {
     if (raw === null || raw === undefined) return { hasSavedValue: false, hasDemoOrders: false };
     const value = JSON.parse(raw);
     if (!Array.isArray(value)) return { hasSavedValue: true, hasDemoOrders: false };
-    const matchingExamples = DEMO_ORDER_SIGNATURES.filter(function ([customerName, itemName]) {
-      return value.some(function (order) {
-        return order && order.customerName === customerName
-          && Array.isArray(order.items) && order.items.some(function (item) { return item.name === itemName; });
-      });
+    const matchingExamples = DEMO_ORDER_SIGNATURES.filter(function (signature) {
+      return value.some(function (order) { return matchesDemoOrder(order, signature); });
     }).length;
     return { hasSavedValue: true, hasDemoOrders: matchingExamples >= 3 };
   } catch {
@@ -295,7 +304,10 @@ function renderDashboard() {
 }
 function renderDemoNotice() {
   if (!state.showDemoNotice) return "";
-  return '<aside class="demo-notice" role="note" aria-labelledby="demo-notice-title"><span class="demo-notice-icon">' + icon("sparkle") + '</span><div class="demo-notice-copy"><strong id="demo-notice-title">As encomendas iniciais são exemplos</strong><p>Os pedidos que vieram com o app demonstram como ele funciona. Você pode excluí-los pelos detalhes e cadastrar os seus. Os dados ficam salvos neste navegador.</p></div><button class="secondary-button demo-notice-dismiss" type="button" data-action="dismiss-demo-notice">Entendi</button></aside>';
+  const removeExamplesButton = getDemoOrders(state.orders).length
+    ? '<button class="secondary-button demo-notice-remove" type="button" data-action="remove-demo-orders">Remover exemplos</button>'
+    : "";
+  return '<aside class="demo-notice" role="note" aria-labelledby="demo-notice-title"><span class="demo-notice-icon">' + icon("sparkle") + '</span><div class="demo-notice-copy"><strong id="demo-notice-title">As encomendas iniciais são exemplos</strong><p>Os pedidos que vieram com o app demonstram como ele funciona. Você pode excluí-los pelos detalhes e cadastrar os seus. Os dados ficam salvos neste navegador.</p></div><div class="demo-notice-actions">' + removeExamplesButton + '<button class="secondary-button demo-notice-dismiss" type="button" data-action="dismiss-demo-notice">Entendi</button></div></aside>';
 }
 function renderOverdueBanner() {
   const overdue = getOverdueOrders(state.orders);
@@ -611,6 +623,7 @@ function handleAction(actionElement) {
   const action = actionElement.dataset.action;
   if (action === "new-order") openNewOrder();
   else if (action === "dismiss-demo-notice") dismissDemoNotice();
+  else if (action === "remove-demo-orders") removeDemoOrders();
   else if (action === "close-modal") closeModal();
   else if (action === "open-order") openOrder(actionElement.dataset.id);
   else if (action === "edit-order") {
@@ -657,6 +670,23 @@ function dismissDemoNotice() {
   catch { /* The notice stays dismissed for this session if storage is unavailable. */ }
   render();
   content.focus();
+}
+function removeDemoOrders() {
+  const demoOrders = getDemoOrders(state.orders);
+  if (!demoOrders.length) {
+    dismissDemoNotice();
+    return;
+  }
+  const confirmation = "Remover " + demoOrders.length
+    + (demoOrders.length === 1 ? " pedido de exemplo" : " pedidos de exemplo")
+    + "? As outras encomendas serão mantidas.";
+  if (!window.confirm(confirmation)) return;
+  const demoIds = new Set(demoOrders.map(function (order) { return order.id; }));
+  const nextOrders = state.orders.filter(function (order) { return !demoIds.has(order.id); });
+  if (!saveOrders(nextOrders)) return;
+  state.orders = nextOrders;
+  dismissDemoNotice();
+  showToast("Exemplos removidos. Suas encomendas foram mantidas.");
 }
 function showOverdueNotifications() {
   const overdue = getOverdueOrders(state.orders);

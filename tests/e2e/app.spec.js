@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { createDemoOrders } from "../../src/domain.js";
 
 const storageKey = "doce-em-dia.orders.v1";
 const themeStorageKey = "doce-em-dia.theme.v1";
@@ -333,6 +334,40 @@ test("guia uma pessoa nova pelos exemplos e pela navegação móvel", async ({ p
   const ordersAfterFirstUse = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
   expect(ordersAfterFirstUse).toHaveLength(6);
   expect(ordersAfterFirstUse.some((order) => order.customerName === "Meu primeiro pedido")).toBe(true);
+  expect(pageErrors).toEqual([]);
+});
+
+test("mostra o aviso de exemplos na primeira visita e guarda quando a pessoa o dispensa", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const pageErrors = await openFreshApp(page);
+  const notice = page.locator(".demo-notice");
+
+  await expect(notice).toContainText("As encomendas iniciais são exemplos");
+  await expect(notice).toContainText("Os dados ficam salvos neste navegador.");
+  await expect(notice.getByRole("button", { name: "Entendi" })).toBeVisible();
+  const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, document: document.documentElement.scrollWidth }));
+  expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+
+  await notice.getByRole("button", { name: "Entendi" }).click();
+  await expect(notice).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("doce-em-dia.demo-notice.v1"))).toBe("dismissed");
+
+  await page.reload();
+  await expect(page.locator(".demo-notice")).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+});
+
+test("mostra o aviso para pedidos de exemplo salvos antes do aviso existir", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, createDemoOrders());
+
+  await expect(page.locator(".demo-notice")).toContainText("As encomendas iniciais são exemplos");
+  expect(pageErrors).toEqual([]);
+});
+
+test("não mostra o aviso quando já existem encomendas próprias", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, [overdueOrder()]);
+
+  await expect(page.locator(".demo-notice")).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });
 

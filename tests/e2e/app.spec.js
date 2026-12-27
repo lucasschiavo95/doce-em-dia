@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
 const storageKey = "doce-em-dia.orders.v1";
+const themeStorageKey = "doce-em-dia.theme.v1";
 
 async function openAppWithOrders(page, orders) {
   const pageErrors = [];
@@ -332,6 +333,29 @@ test("guia uma pessoa nova pelos exemplos e pela navegação móvel", async ({ p
   const ordersAfterFirstUse = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
   expect(ordersAfterFirstUse).toHaveLength(6);
   expect(ordersAfterFirstUse.some((order) => order.customerName === "Meu primeiro pedido")).toBe(true);
+  expect(pageErrors).toEqual([]);
+});
+
+test("alterna o modo escuro e mantém a preferência após recarregar", async ({ page }) => {
+  const pageErrors = await openFreshApp(page);
+  const root = page.locator("html");
+  const darkToggle = page.getByRole("button", { name: "Ativar modo escuro" });
+  await expect(root).toHaveAttribute("data-theme", "light");
+  await expect(darkToggle).toHaveAttribute("aria-pressed", "false");
+
+  await darkToggle.click();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  const lightToggle = page.getByRole("button", { name: "Ativar modo claro" });
+  await expect(lightToggle).toHaveAttribute("aria-pressed", "true");
+  expect(await page.locator("body").evaluate((body) => getComputedStyle(body).backgroundColor)).toBe("rgb(20, 24, 22)");
+  expect(await page.locator(".welcome-row h2").evaluate((heading) => getComputedStyle(heading).color)).toBe("rgb(238, 234, 228)");
+  expect(await page.evaluate((key) => localStorage.getItem(key), themeStorageKey)).toBe("dark");
+
+  await page.reload();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Ativar modo claro" }).click();
+  await expect(root).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate((key) => localStorage.getItem(key), themeStorageKey)).toBe("light");
   expect(pageErrors).toEqual([]);
 });
 

@@ -46,8 +46,12 @@ const ICONS = {
   check: '<path d="m5 12 4 4L19 6"/>',
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
   message: '<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/>',
-  edit: '<path d="m15 5 4 4M4 20l4-.8L19 8a2.8 2.8 0 0 0-4-4L4 15l-.8 5Z"/><path d="M13 6 18 11"/>'
+  edit: '<path d="m15 5 4 4M4 20l4-.8L19 8a2.8 2.8 0 0 0-4-4L4 15l-.8 5Z"/><path d="M13 6 18 11"/>',
+  moon: '<path d="M20.5 14.2A8.1 8.1 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>'
 };
+
+const THEME_STORAGE_KEY = "doce-em-dia.theme.v1";
 
 function icon(name, className) {
   const extra = className ? ' class="' + className + '"' : "";
@@ -59,10 +63,16 @@ function getBrowserStorage() {
   catch { return null; }
 }
 
+function loadTheme(storage) {
+  try { return storage && storage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light"; }
+  catch { return "light"; }
+}
+
 const browserStorage = getBrowserStorage();
 const state = {
   view: "dashboard",
   orders: loadStoredOrders(browserStorage),
+  theme: loadTheme(browserStorage),
   searchTerm: "",
   statusFilter: "todos",
   paymentFilter: "todos",
@@ -77,10 +87,29 @@ let nextItemEditorIndex = 1;
 const content = document.getElementById("app-content");
 const modalRoot = document.getElementById("modal-root");
 const quickSearch = document.getElementById("quick-search");
+const themeToggle = document.getElementById("theme-toggle");
 
 document.querySelectorAll("[data-icon]").forEach(function (element) {
   element.innerHTML = icon(element.dataset.icon);
 });
+
+function applyTheme(theme, persist) {
+  state.theme = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = state.theme;
+  const isDark = state.theme === "dark";
+  themeToggle.innerHTML = icon(isDark ? "sun" : "moon");
+  themeToggle.setAttribute("aria-label", isDark ? "Ativar modo claro" : "Ativar modo escuro");
+  themeToggle.setAttribute("title", isDark ? "Ativar modo claro" : "Ativar modo escuro");
+  themeToggle.setAttribute("aria-pressed", String(isDark));
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.content = isDark ? "#141715" : "#f7f6f2";
+  if (persist && browserStorage) {
+    try { browserStorage.setItem(THEME_STORAGE_KEY, state.theme); }
+    catch { /* Theme still applies for this session if browser storage is unavailable. */ }
+  }
+}
+
+applyTheme(state.theme, false);
 
 function todayISO() {
   return getTodayISO();
@@ -690,5 +719,8 @@ document.addEventListener("keydown", function (event) {
 document.querySelector(".help-button").addEventListener("click", function (event) {
   rememberModalReturnFocus();
   showHelp();
+});
+themeToggle.addEventListener("click", function () {
+  applyTheme(state.theme === "dark" ? "light" : "dark", true);
 });
 render();

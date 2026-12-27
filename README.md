@@ -26,6 +26,7 @@ O app não usa dependências externas. As encomendas são salvas no armazenament
 - Duplicação de encomendas em um novo formulário, sem reutilizar pagamentos.
 - Agenda semanal e filtros por etapa, status de pagamento e período de entrega.
 - Busca por nome do cliente ou número de telefone.
+- Alternância entre tema claro e escuro, com preferência salva neste navegador.
 - Alertas no app para encomendas com entrega atrasada.
 - Atalho para preparar um aviso de atraso no WhatsApp do cliente.
 - Registro de pagamentos e cálculo automático do saldo.

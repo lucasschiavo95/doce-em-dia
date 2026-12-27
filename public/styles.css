@@ -411,3 +411,115 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #eeeae4;
+  --muted: #aaa79f;
+  --paper: #202421;
+  --canvas: #141816;
+  --line: #363b37;
+  --berry: #dc91a2;
+  --berry-deep: #e8a1b0;
+  --berry-soft: #3b2930;
+  --green: #8dc49f;
+  --green-soft: #26382d;
+  --gold: #e2b671;
+  --gold-soft: #3b301f;
+  --shadow: 0 18px 48px rgba(0,0,0,.3), 0 3px 10px rgba(0,0,0,.16);
+}
+:root[data-theme="dark"] .topbar,
+:root[data-theme="dark"] .modal-head { background: rgba(32,36,33,.96); }
+:root[data-theme="dark"] .mobile-nav { background: rgba(32,36,33,.97); }
+:root[data-theme="dark"] .nav-item { color: #b5b3ac; }
+:root[data-theme="dark"] .nav-item:hover,
+:root[data-theme="dark"] .secondary-button:hover,
+:root[data-theme="dark"] .orders-table-row:hover { background: #2a2f2b; }
+:root[data-theme="dark"] .nav-count,
+:root[data-theme="dark"] .quick-search kbd { border-color: var(--line); color: #b5b3ac; background: #2a2f2b; }
+:root[data-theme="dark"] .sidebar-note { border-color: #3c3833; background: #292724; }
+:root[data-theme="dark"] .top-avatar,
+:root[data-theme="dark"] .user-avatar,
+:root[data-theme="dark"] .customer-initials { color: #e6a2b1; background: #3d2b32; }
+:root[data-theme="dark"] .icon-button:hover,
+:root[data-theme="dark"] .theme-toggle[aria-pressed="true"] { border-color: #68424d; color: var(--berry); }
+:root[data-theme="dark"] .panel-heading,
+:root[data-theme="dark"] .order-card,
+:root[data-theme="dark"] .upcoming-day:not(:last-child),
+:root[data-theme="dark"] .delivery-date-filter,
+:root[data-theme="dark"] .orders-table-row,
+:root[data-theme="dark"] .schedule-group-title,
+:root[data-theme="dark"] .schedule-order,
+:root[data-theme="dark"] .detail-line,
+:root[data-theme="dark"] .payment-entry { border-color: var(--line); }
+:root[data-theme="dark"] .receivable-card { border-color: #4a3b27; background: #2b281f; }
+:root[data-theme="dark"] .receivable-top span:first-child,
+:root[data-theme="dark"] .receivable-value { color: #e5c79a; }
+:root[data-theme="dark"] .receivable-note { color: #b9a987; }
+:root[data-theme="dark"] .overdue-banner { border-color: #503532; background: #2d2221; }
+:root[data-theme="dark"] .overdue-heading strong,
+:root[data-theme="dark"] .overdue-copy strong { color: #e9b0a7; }
+:root[data-theme="dark"] .overdue-heading p,
+:root[data-theme="dark"] .overdue-copy small { color: #c19a94; }
+:root[data-theme="dark"] .overdue-alert-icon,
+:root[data-theme="dark"] .overdue-mark { color: #e49487; background: #472d2b; }
+:root[data-theme="dark"] .overdue-row,
+:root[data-theme="dark"] .overdue-notification { border-color: #493230; }
+:root[data-theme="dark"] .overdue-date,
+:root[data-theme="dark"] .overdue-notification-date { color: #d59a8f; }
+:root[data-theme="dark"] .overdue-chevron { color: #a77d76; }
+:root[data-theme="dark"] .overdue-more { color: #e49487; }
+:root[data-theme="dark"] .order-balance { color: #e2bd83; }
+:root[data-theme="dark"] .overdue-empty strong { color: #9fd0aa; }
+:root[data-theme="dark"] .overdue-empty p { color: #a6bca8; }
+:root[data-theme="dark"] .date-tile { background: #392a31; }
+:root[data-theme="dark"] .status-orcamento { color: #d1b5e8; background: #382c42; }
+:root[data-theme="dark"] .status-confirmado { color: #e8c68f; background: #403522; }
+:root[data-theme="dark"] .status-em-producao { color: #e3ad91; background: #422e27; }
+:root[data-theme="dark"] .status-pronto { color: #a7d5b3; background: #293d30; }
+:root[data-theme="dark"] .status-entregue { color: #a9c9e1; background: #293743; }
+:root[data-theme="dark"] .status-cancelado { color: #c4afb0; background: #393031; }
+:root[data-theme="dark"] .payment-pendente { color: #e8c58a; background: #403522; }
+:root[data-theme="dark"] .payment-parcial { color: #eab49d; background: #422e27; }
+:root[data-theme="dark"] .payment-pago { color: #a7d5b3; background: #293d30; }
+:root[data-theme="dark"] .form-field input,
+:root[data-theme="dark"] .form-field select,
+:root[data-theme="dark"] .form-field textarea,
+:root[data-theme="dark"] .delivery-date-field input,
+:root[data-theme="dark"] .sort-select,
+:root[data-theme="dark"] .field-select { border-color: #444a45; color: var(--ink); background: #191d1a; }
+:root[data-theme="dark"] .form-field input.readonly-field { color: #aaa79f; background: #292d2a; }
+:root[data-theme="dark"] .detail-date-card,
+:root[data-theme="dark"] .detail-notes { color: #c7c3bb; background: #292722; }
+:root[data-theme="dark"] .detail-date-card .date-tile { background: #392a31; }
+:root[data-theme="dark"] .detail-date-copy strong { color: #e6d3c2; }
+:root[data-theme="dark"] .detail-date-copy span { color: #b8a999; }
+:root[data-theme="dark"] .backup-panel { background: #252925; }
+:root[data-theme="dark"] .modal-card { border-color: #454a46; }
+:root[data-theme="dark"] .modal-backdrop { background: rgba(0,0,0,.62); }
+:root[data-theme="dark"] .toast { border-color: var(--line); color: var(--ink); }
+:root[data-theme="dark"] .toast-error .toast-mark { color: #e49487; background: #472d2b; }
+:root[data-theme="dark"] :is(
+  .sidebar-label, .user-copy small, .user-dots, .topbar-kicker, .quick-search,
+  .quick-search input::placeholder, .icon-button, .stat-foot, .panel-heading small, .order-summary,
+  .upcoming-day-header span, .empty-state p, .delivery-filter-label, .delivery-date-field,
+  .orders-table-head, .table-customer-copy small, .table-cell small, .table-chevron,
+  .schedule-day-heading span, .schedule-day-total span, .schedule-product small,
+  .schedule-money small, .schedule-empty, .form-section-title, .form-field label,
+  .field-hint, .detail-customer p, .detail-section-label, .detail-line small,
+  .backup-panel small, .payment-summary small, .payment-history-row, .delete-button
+) { color: #aaa79f; }
+:root[data-theme="dark"] :is(
+  .user-copy strong, .topbar-title h1, .welcome-row h2, .page-heading h2, .schedule-title h2,
+  .panel-heading h3, .order-name, .order-amount, .upcoming-day-header strong,
+  .empty-state strong, .table-customer-copy strong, .table-cell strong,
+  .schedule-day-heading h3, .schedule-day-total strong, .schedule-product strong,
+  .schedule-money, .modal-head h2, .form-section-title, .detail-customer h3,
+  .detail-line strong, .backup-panel strong, .payment-summary strong, .payment-history-row strong
+) { color: var(--ink); }
+:root[data-theme="dark"] :is(
+  .secondary-button, .toolbar-select, .table-cell, .form-field input, .form-field select,
+  .form-field textarea, .detail-notes, .modal-close, .schedule-money
+) { color: #d0cdc6; }
+:root[data-theme="dark"] .primary-button { color: #fff; }
+:root[data-theme="dark"] .mobile-nav-item { color: #aaa79f; }

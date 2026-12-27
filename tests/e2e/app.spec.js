@@ -421,6 +421,49 @@ test("exporta encomendas com pagamentos parciais e preserva cada lançamento", a
   expect(pageErrors).toEqual([]);
 });
 
+test("exporta encomendas canceladas mantendo etapa e pagamentos", async ({ page }) => {
+  const orders = [
+    backupOrder({
+      id: "cancelled-export-partial-order",
+      customerName: "Lia Cancelada com Sinal",
+      status: "cancelado",
+      totalCents: 12000,
+      payments: [{ id: "cancelled-export-payment", amountCents: 4000, date: "2026-12-20", method: "Pix" }]
+    }),
+    backupOrder({
+      id: "cancelled-export-unpaid-order",
+      customerName: "Nina Cancelada sem Sinal",
+      status: "cancelado",
+      payments: []
+    }),
+    backupOrder({
+      id: "active-export-order",
+      customerName: "Bia Pedido Ativo"
+    })
+  ];
+  const pageErrors = await openAppWithOrders(page, orders);
+  await page.locator(".help-button").click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar cópia" }).click();
+  const download = await downloadPromise;
+  const backup = JSON.parse(await readFile(await download.path(), "utf8"));
+
+  expect(backup).toMatchObject({ format: "doce-em-dia-backup", version: 1 });
+  expect(backup.orders).toEqual(orders);
+  expect(backup.orders.map(({ id, status }) => ({ id, status }))).toEqual([
+    { id: "cancelled-export-partial-order", status: "cancelado" },
+    { id: "cancelled-export-unpaid-order", status: "cancelado" },
+    { id: "active-export-order", status: "confirmado" }
+  ]);
+  expect(backup.orders[0].payments).toEqual([
+    { id: "cancelled-export-payment", amountCents: 4000, date: "2026-12-20", method: "Pix" }
+  ]);
+  const savedOrders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(savedOrders).toEqual(orders);
+  expect(pageErrors).toEqual([]);
+});
+
 test("exporta todas as encomendas em uma cópia grande", async ({ page }) => {
   const orders = largeBackupOrders(1000);
   orders[500].payments = [{ id: "large-payment-500", amountCents: 4000, date: "2026-12-20", method: "Pix" }];

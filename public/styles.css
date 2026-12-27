@@ -138,6 +138,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .receivable-icon svg { width: 12px; height: 12px; }
 .receivable-value { margin-top: 7px; color: #554333; font-family: var(--font-ui); font-size: 21px; }
 .receivable-note { margin-top: 3px; color: #a18d72; font-size: 8.5px; }
+.demo-notice { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; margin: -7px 0 18px; border: 1px solid #e9e1d4; border-radius: 10px; color: var(--ink); background: #faf7f0; }
+.demo-notice-icon { width: 36px; height: 36px; flex: 0 0 36px; display: grid; place-items: center; border-radius: 10px; color: var(--berry); background: var(--berry-soft); }
+.demo-notice-icon svg { width: 18px; height: 18px; }
+.demo-notice-copy { min-width: 0; flex: 1 1 auto; }
+.demo-notice-copy strong { display: block; font-size: .9375rem; line-height: 1.4; }
+.demo-notice-copy p { margin: 3px 0 0; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
+.demo-notice-dismiss { flex: 0 0 auto; align-self: center; }
 .overdue-banner { padding: 12px 14px 7px; margin: -7px 0 18px; border: 1px solid #efd4cf; border-radius: 10px; background: #fff8f5; }
 .overdue-heading { display: flex; align-items: center; gap: 9px; padding-bottom: 8px; }
 .overdue-alert-icon { width: 28px; height: 28px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 8px; color: #b7584d; background: #fae8e3; }
@@ -439,6 +446,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 :root[data-theme="dark"] .nav-count,
 :root[data-theme="dark"] .quick-search kbd { border-color: var(--line); color: #b5b3ac; background: #2a2f2b; }
 :root[data-theme="dark"] .sidebar-note { border-color: #3c3833; background: #292724; }
+:root[data-theme="dark"] .demo-notice { border-color: #3c3833; color: var(--ink); background: #292724; }
+:root[data-theme="dark"] .demo-notice-icon { color: #e6a2b1; background: #3d2b32; }
+:root[data-theme="dark"] .demo-notice-copy p { color: #b5b3ac; }
 :root[data-theme="dark"] .top-avatar,
 :root[data-theme="dark"] .user-avatar,
 :root[data-theme="dark"] .customer-initials { color: #e6a2b1; background: #3d2b32; }

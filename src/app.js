@@ -25,7 +25,8 @@ import {
   createOrdersBackup,
   loadOrders as loadStoredOrders,
   readOrdersBackup,
-  saveOrders as persistOrders
+  saveOrders as persistOrders,
+  STORAGE_KEY
 } from "./storage.js";
 const ICONS = {
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2v-9Z"/><path d="m3 10 9-7 9 7"/>',
@@ -52,6 +53,14 @@ const ICONS = {
 };
 
 const THEME_STORAGE_KEY = "doce-em-dia.theme.v1";
+const DEMO_NOTICE_STORAGE_KEY = "doce-em-dia.demo-notice.v1";
+const DEMO_ORDER_SIGNATURES = [
+  ["Ana Souza", "Bolo de chocolate"],
+  ["Camila Ribeiro", "Kit festa tropical"],
+  ["Beatriz Lima", "Bolo red velvet"],
+  ["Juliana Martins", "Bolo de aniversário"],
+  ["Marina Costa", "Caixa de doces finos"]
+];
 
 function icon(name, className) {
   const extra = className ? ' class="' + className + '"' : "";
@@ -69,10 +78,43 @@ function loadTheme(storage) {
 }
 
 const browserStorage = getBrowserStorage();
+function readStoredOrderSummary(storage) {
+  try {
+    const raw = storage && storage.getItem(STORAGE_KEY);
+    if (raw === null || raw === undefined) return { hasSavedValue: false, hasDemoOrders: false };
+    const value = JSON.parse(raw);
+    if (!Array.isArray(value)) return { hasSavedValue: true, hasDemoOrders: false };
+    const matchingExamples = DEMO_ORDER_SIGNATURES.filter(function ([customerName, itemName]) {
+      return value.some(function (order) {
+        return order && order.customerName === customerName
+          && Array.isArray(order.items) && order.items.some(function (item) { return item.name === itemName; });
+      });
+    }).length;
+    return { hasSavedValue: true, hasDemoOrders: matchingExamples >= 3 };
+  } catch {
+    return { hasSavedValue: false, hasDemoOrders: false };
+  }
+}
+function shouldShowDemoNotice(storage, storedOrders) {
+  try {
+    const noticeStatus = storage && storage.getItem(DEMO_NOTICE_STORAGE_KEY);
+    if (noticeStatus === "dismissed") return false;
+    if (noticeStatus === "pending") return true;
+    if (!storedOrders.hasSavedValue || storedOrders.hasDemoOrders) {
+      if (storage) storage.setItem(DEMO_NOTICE_STORAGE_KEY, "pending");
+      return true;
+    }
+  } catch {
+    return !storedOrders.hasSavedValue || storedOrders.hasDemoOrders;
+  }
+  return false;
+}
+const showDemoNotice = shouldShowDemoNotice(browserStorage, readStoredOrderSummary(browserStorage));
 const state = {
   view: "dashboard",
   orders: loadStoredOrders(browserStorage),
   theme: loadTheme(browserStorage),
+  showDemoNotice,
   searchTerm: "",
   statusFilter: "todos",
   paymentFilter: "todos",
@@ -241,7 +283,7 @@ function renderDashboard() {
       }).join("")
     : '<div class="schedule-empty">Suas próximas entregas aparecem aqui.</div>';
   return '<section class="welcome-row"><div><p class="eyebrow">' + escapeHtml(formatFullDate(today)) + '</p><h2>Seu ateliê, em ordem.</h2><p class="welcome-copy">Acompanhe as entregas, organize a produção e veja os pagamentos que ainda faltam.</p></div><button class="primary-button" type="button" data-action="new-order">' + icon("plus") + ' Nova encomenda</button></section>' +
-    renderOverdueBanner() +
+    renderDemoNotice() + renderOverdueBanner() +
     '<section class="stats-grid" aria-label="Resumo das encomendas">' +
       statCard("Entregas de hoje", String(todayOrders.length), todayOrders.length === 1 ? "encomenda no calendário" : "encomendas no calendário", "calendar") +
       statCard("A receber", formatMoney(pendingTotal), "saldo das encomendas ativas", "money") +
@@ -250,6 +292,10 @@ function renderDashboard() {
       '<div class="panel"><div class="panel-heading"><div><h3>Entregas de hoje</h3><small>' + escapeHtml(formatDate(today, { day: "numeric", month: "long" })) + '</small></div><button class="text-button" type="button" data-view="schedule">Ver agenda ' + icon("arrow") + '</button></div><div class="panel-body"><div class="order-list">' + todayList + '</div></div></div>' +
       '<div class="panel"><div class="panel-heading"><div><h3>Próximas entregas</h3><small>Nos próximos dias</small></div><button class="text-button" type="button" data-view="schedule" aria-label="Abrir agenda">' + icon("chevron") + '</button></div><div class="panel-body">' + upcomingList +
         '<div class="receivable-card"><div class="receivable-top"><span>Saldo a receber</span><span class="receivable-icon">' + icon("money") + '</span></div><div class="receivable-value">' + formatMoney(pendingTotal) + '</div><div class="receivable-note">Somando todas as encomendas ativas</div></div></div></div></section>';
+}
+function renderDemoNotice() {
+  if (!state.showDemoNotice) return "";
+  return '<aside class="demo-notice" role="note" aria-labelledby="demo-notice-title"><span class="demo-notice-icon">' + icon("sparkle") + '</span><div class="demo-notice-copy"><strong id="demo-notice-title">As encomendas iniciais são exemplos</strong><p>Os pedidos que vieram com o app demonstram como ele funciona. Você pode excluí-los pelos detalhes e cadastrar os seus. Os dados ficam salvos neste navegador.</p></div><button class="secondary-button demo-notice-dismiss" type="button" data-action="dismiss-demo-notice">Entendi</button></aside>';
 }
 function renderOverdueBanner() {
   const overdue = getOverdueOrders(state.orders);
@@ -564,6 +610,7 @@ function handleAction(actionElement) {
   rememberModalReturnFocus();
   const action = actionElement.dataset.action;
   if (action === "new-order") openNewOrder();
+  else if (action === "dismiss-demo-notice") dismissDemoNotice();
   else if (action === "close-modal") closeModal();
   else if (action === "open-order") openOrder(actionElement.dataset.id);
   else if (action === "edit-order") {
@@ -603,6 +650,13 @@ function handleAction(actionElement) {
   else if (action === "export-backup") downloadOrdersBackup();
   else if (action === "import-backup") document.getElementById("backup-file").click();
   else if (action === "show-overdue") showOverdueNotifications();
+}
+function dismissDemoNotice() {
+  state.showDemoNotice = false;
+  try { if (browserStorage) browserStorage.setItem(DEMO_NOTICE_STORAGE_KEY, "dismissed"); }
+  catch { /* The notice stays dismissed for this session if storage is unavailable. */ }
+  render();
+  content.focus();
 }
 function showOverdueNotifications() {
   const overdue = getOverdueOrders(state.orders);

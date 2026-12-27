@@ -583,6 +583,65 @@ test("restaura encomendas canceladas junto com encomendas ativas sem misturar as
   expect(pageErrors).toEqual([]);
 });
 
+test("importa várias encomendas canceladas e mantém status e pagamentos após recarregar", async ({ page }) => {
+  const cancelledOrders = [
+    backupOrder({
+      id: "import-cancelled-partial-order",
+      customerName: "Lia Cancelada Parcial",
+      status: "cancelado",
+      totalCents: 12000,
+      payments: [{ id: "import-cancelled-payment", amountCents: 4000, date: "2026-12-20", method: "Pix" }]
+    }),
+    backupOrder({
+      id: "import-cancelled-unpaid-order",
+      customerName: "Nina Cancelada sem Sinal",
+      status: "cancelado",
+      payments: []
+    })
+  ];
+  const pageErrors = await openAppWithOrders(page, []);
+  await page.locator(".help-button").click();
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Restaurar cópia" }).click();
+  const fileChooser = await fileChooserPromise;
+  page.once("dialog", (dialog) => dialog.accept());
+  await fileChooser.setFiles({
+    name: "duas-encomendas-canceladas.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(backupFile(cancelledOrders))
+  });
+
+  await expect(page.locator(".toast")).toContainText("Cópia restaurada. 2 encomendas carregadas.");
+  await expect(page.locator("#nav-order-count")).toHaveText("0");
+  let savedOrders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(savedOrders).toEqual(cancelledOrders);
+
+  await page.locator('.nav-item[data-view="orders"]').click();
+  await page.getByLabel("Filtrar por etapa").selectOption("cancelado");
+  const rows = page.locator(".orders-table-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Lia Cancelada Parcial");
+  await expect(rows.nth(1)).toContainText("Nina Cancelada sem Sinal");
+
+  const details = await openOrderDetailsFromOrdersList(page, cancelledOrders[0].id);
+  await expect(details.locator("#detail-status")).toHaveValue("cancelado");
+  await expect(details.locator(".payment-summary")).toContainText("120,00");
+  await expect(details.locator(".payment-summary")).toContainText("40,00");
+  await expect(details.locator(".payment-summary")).toContainText("80,00");
+  await expect(details.locator(".payment-history-row")).toHaveCount(1);
+  await expect(details.locator(".payment-history-row")).toContainText("Pix");
+  await expect(details.locator(".payment-entry")).toHaveCount(0);
+
+  await page.reload();
+  await expect(page.locator("#nav-order-count")).toHaveText("0");
+  savedOrders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(savedOrders).toEqual(cancelledOrders);
+  await page.locator('.nav-item[data-view="orders"]').click();
+  await page.getByLabel("Filtrar por etapa").selectOption("cancelado");
+  await expect(page.locator(".orders-table-row")).toHaveCount(2);
+  expect(pageErrors).toEqual([]);
+});
+
 test("restaura uma cópia grande sem perder encomendas", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "before-large-restore" })]);
   const largeOrders = largeBackupOrders(1000);

@@ -69,7 +69,6 @@ const state = {
   sortMode: "date",
   deliveryFrom: "",
   deliveryTo: "",
-  selectedDay: getTodayISO(),
   openOrderId: null,
   modalReturnFocus: null
 };
@@ -192,11 +191,13 @@ function render() {
 function renderDashboard() {
   const today = todayISO();
   const todayOrders = sortedOrders(activeOrders().filter(function (order) { return order.deliveryDate === today; }));
-  const nextOrders = sortedOrders(activeOrders().filter(function (order) { return order.deliveryDate >= today; }));
+  const nextOrders = sortedOrders(activeOrders().filter(function (order) {
+    return order.deliveryDate > today && order.deliveryDate <= addDays(today, 7);
+  }));
   const pendingTotal = activeOrders().reduce(function (sum, order) { return sum + getBalanceCents(order); }, 0);
   const productionCount = activeOrders().filter(function (order) { return order.status === "em-producao"; }).length;
   const upcomingDays = [];
-  for (let offset = 1; offset <= 5; offset += 1) {
+  for (let offset = 1; offset <= 7; offset += 1) {
     const day = addDays(today, offset);
     const list = nextOrders.filter(function (order) { return order.deliveryDate === day; });
     if (list.length) upcomingDays.push({ date: day, orders: list });
@@ -205,8 +206,9 @@ function renderDashboard() {
     ? todayOrders.map(renderDashboardOrder).join("")
     : renderEmptyState("Hoje está tranquilo", "Nenhuma encomenda prevista para hoje. Aproveite para adiantar a produção da semana.", "calendar");
   const upcomingList = upcomingDays.length
-    ? upcomingDays.slice(0, 4).map(function (group) {
-        return '<div class="upcoming-row"><div class="upcoming-left"><span class="date-tile"><small>' + escapeHtml(formatShortWeekday(group.date)) + '</small><strong>' + fromISO(group.date).getDate() + '</strong></span><div class="upcoming-copy"><strong>' + escapeHtml(formatDate(group.date, { weekday: "long", day: "numeric", month: "long" })) + '</strong><span>' + group.orders.map(function (order) { return escapeHtml(order.customerName); }).join(", ") + '</span></div></div><span class="upcoming-count">' + group.orders.length + (group.orders.length === 1 ? " pedido" : " pedidos") + '</span></div>';
+    ? upcomingDays.map(function (group) {
+        const dayBalance = group.orders.reduce(function (sum, order) { return sum + getBalanceCents(order); }, 0);
+        return '<section class="upcoming-day"><div class="upcoming-day-header"><strong>' + escapeHtml(formatDate(group.date, { weekday: "long", day: "numeric", month: "long" })) + '</strong><span>' + group.orders.length + (group.orders.length === 1 ? " encomenda" : " encomendas") + ' · ' + formatMoney(dayBalance) + ' a receber</span></div><div class="order-list">' + group.orders.map(renderDashboardOrder).join("") + '</div></section>';
       }).join("")
     : '<div class="schedule-empty">Suas próximas entregas aparecem aqui.</div>';
   return '<section class="welcome-row"><div><p class="eyebrow">' + escapeHtml(formatFullDate(today)) + '</p><h2>Seu ateliê, em ordem.</h2><p class="welcome-copy">Acompanhe as entregas, organize a produção e veja os pagamentos que ainda faltam.</p></div><button class="primary-button" type="button" data-action="new-order">' + icon("plus") + ' Nova encomenda</button></section>' +
@@ -235,7 +237,7 @@ function renderDashboardOrder(order) {
   const balance = getBalanceCents(order);
   const time = order.deliveryTime ? escapeHtml(order.deliveryTime) : "—";
   const desc = orderDescription(order) || "Itens da encomenda";
-  return '<button class="order-card" type="button" data-action="open-order" data-id="' + escapeHtml(order.id) + '"><span class="order-time">' + time + '</span><span class="order-main"><strong class="order-name">' + escapeHtml(order.customerName) + '</strong><span class="order-summary">' + escapeHtml(desc) + '</span></span><span class="order-right"><span class="order-amount">' + formatMoney(order.totalCents) + '</span>' + (balance > 0 ? '<span class="order-balance">Falta ' + formatMoney(balance) + '</span>' : '<span class="payment-pill payment-pago">Pago</span>') + '</span></button>';
+  return '<button class="order-card" type="button" data-action="open-order" data-id="' + escapeHtml(order.id) + '"><span class="order-time">' + time + '</span><span class="order-main"><strong class="order-name">' + escapeHtml(order.customerName) + '</strong><span class="order-summary">' + escapeHtml(desc) + '</span><span class="order-status"><span class="status-pill ' + statusClass(order.status) + '">' + escapeHtml(STATUS_LABELS[order.status] || order.status) + '</span></span></span><span class="order-right"><span class="order-amount">' + formatMoney(order.totalCents) + '</span>' + (balance > 0 ? '<span class="order-balance">Falta ' + formatMoney(balance) + '</span>' : '<span class="payment-pill payment-pago">Pago</span>') + '</span></button>';
 }
 function renderEmptyState(title, description, iconName) {
   return '<div class="empty-state"><span class="empty-illustration">' + icon(iconName) + '</span><strong>' + escapeHtml(title) + '</strong><p>' + escapeHtml(description) + '</p><button class="text-button" type="button" data-action="new-order">' + icon("plus") + ' Criar encomenda</button></div>';
@@ -280,16 +282,17 @@ function renderSchedule() {
     const date = addDays(today, offset);
     days.push({ date: date, orders: sortedOrders(activeOrders().filter(function (order) { return order.deliveryDate === date; })) });
   }
-  if (!days.some(function (day) { return day.date === state.selectedDay; })) state.selectedDay = today;
-  const selected = days.find(function (day) { return day.date === state.selectedDay; });
-  const weekButtons = days.map(function (day, index) {
-    return '<button class="day-choice' + (day.date === state.selectedDay ? " is-selected" : "") + '" type="button" data-action="select-day" data-date="' + day.date + '"><small>' + (index === 0 ? "Hoje" : escapeHtml(formatShortWeekday(day.date))) + '</small><strong>' + fromISO(day.date).getDate() + '</strong>' + (day.orders.length ? "<em></em>" : "") + '</button>';
+  const daySections = days.map(function (day, index) {
+    const dayBalance = day.orders.reduce(function (sum, order) { return sum + getBalanceCents(order); }, 0);
+    const title = (index === 0 ? "Hoje · " : "") + formatDate(day.date, { weekday: "long", day: "numeric", month: "long" });
+    const count = day.orders.length + (day.orders.length === 1 ? " encomenda" : " encomendas");
+    const orders = day.orders.length
+      ? day.orders.map(renderScheduleOrder).join("")
+      : '<div class="schedule-empty">Nenhuma encomenda para esta data.</div>';
+    return '<section class="panel schedule-day"><div class="schedule-group-title"><div class="schedule-day-heading"><h3>' + escapeHtml(title) + '</h3><span>' + count + '</span></div><div class="schedule-day-total"><span>Saldo a receber</span><strong>' + formatMoney(dayBalance) + '</strong></div></div><div class="schedule-day-orders">' + orders + '</div></section>';
   }).join("");
-  const items = selected && selected.orders.length ? selected.orders.map(renderScheduleOrder).join("") : '<div class="schedule-empty">Nenhuma encomenda para esta data. Você pode aproveitar o espaço para adiantar a produção.</div>';
-  const subtitle = selected ? formatFullDate(selected.date) : "";
   return '<section class="schedule-header"><div class="schedule-title"><p class="eyebrow">Agenda de entregas</p><h2>Sua semana</h2><p>Veja o que sai do ateliê nos próximos sete dias.</p></div><button class="primary-button" type="button" data-action="new-order">' + icon("plus") + ' Nova encomenda</button></section>' +
-    '<section class="week-strip" aria-label="Dias da semana">' + weekButtons + '</section>' +
-    '<section class="panel schedule-panel"><div class="schedule-group-title"><strong>' + escapeHtml(subtitle) + '</strong><span>' + (selected ? selected.orders.length : 0) + ((selected && selected.orders.length === 1) ? " encomenda" : " encomendas") + '</span></div>' + items + '</section>';
+    '<section class="schedule-week-list" aria-label="Encomendas nos próximos sete dias">' + daySections + '</section>';
 }
 function renderScheduleOrder(order) {
   const balance = getBalanceCents(order);
@@ -303,7 +306,7 @@ function openNewOrder(order, mode) {
   const duplicating = mode === "duplicate";
   const prefilled = Boolean(order);
   const today = todayISO();
-  const date = prefilled ? order.deliveryDate : (state.view === "schedule" ? state.selectedDay : today);
+  const date = prefilled ? order.deliveryDate : today;
   const minDate = prefilled && order.deliveryDate < today ? order.deliveryDate : today;
   const title = editing ? "Editar encomenda" : duplicating ? "Duplicar encomenda" : "Nova encomenda";
   const intro = editing
@@ -557,9 +560,6 @@ function handleAction(actionElement) {
     state.deliveryFrom = "";
     state.deliveryTo = "";
     content.innerHTML = renderOrders();
-  } else if (action === "select-day") {
-    state.selectedDay = actionElement.dataset.date;
-    content.innerHTML = renderSchedule();
   } else if (action === "delete-order") {
     const order = state.orders.find(function (item) { return item.id === actionElement.dataset.id; });
     if (order && window.confirm("Excluir a encomenda de " + order.customerName + "? Essa ação não pode ser desfeita.")) {

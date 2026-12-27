@@ -684,6 +684,80 @@ test("não permite registrar pagamento em encomenda cancelada", async ({ page })
   expect(pageErrors).toEqual([]);
 });
 
+test("cancela uma encomenda parcialmente paga e preserva o histórico de pagamentos", async ({ page }) => {
+  const payments = [{ id: "cancel-keeps-payment", amountCents: 4000, date: "2000-01-01", method: "Pix" }];
+  const original = overdueOrder({
+    id: "cancel-partial-order",
+    customerName: "Ana Cancelamento",
+    payments
+  });
+  const pageErrors = await openAppWithOrders(page, [original]);
+  const details = await openOrderDetails(page, "Ana Cancelamento");
+
+  await details.locator("#detail-status").selectOption("cancelado");
+
+  await expect(details.locator("#detail-status")).toHaveValue("cancelado");
+  await expect(page.locator(".toast")).toContainText("Etapa atualizada.");
+  await expect(details.locator(".payment-entry")).toHaveCount(0);
+  await expect(details.locator(".payment-history-row")).toHaveCount(1);
+  await expect(details.locator(".payment-summary")).toContainText("80,00");
+  await expect(page.locator("#nav-order-count")).toHaveText("0");
+  await expect(page.locator(".overdue-banner")).toHaveCount(0);
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([{ ...original, status: "cancelado" }]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("reativa uma encomenda cancelada pela lista e volta a permitir receber o saldo", async ({ page }) => {
+  const payments = [{ id: "reactivated-payment", amountCents: 4000, date: "2000-01-01", method: "Pix" }];
+  const original = overdueOrder({
+    id: "reactivated-order",
+    customerName: "Ana Reativada",
+    status: "cancelado",
+    payments
+  });
+  const pageErrors = await openAppWithOrders(page, [original]);
+  await page.locator('.nav-item[data-view="orders"]').click();
+  await page.locator('[data-action="open-order"][data-id="reactivated-order"]').click();
+  const details = page.getByRole("dialog", { name: "Detalhes da encomenda" });
+  await expect(details).toBeVisible();
+  await expect(details.locator(".payment-entry")).toHaveCount(0);
+
+  await details.locator("#detail-status").selectOption("confirmado");
+
+  await expect(details.locator("#detail-status")).toHaveValue("confirmado");
+  await expect(details.locator(".payment-entry")).toBeVisible();
+  await expect(details.getByLabel("Registrar pagamento (R$)")).toHaveAttribute("max", "80.00");
+  await expect(page.locator("#nav-order-count")).toHaveText("1");
+  let orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([{ ...original, status: "confirmado" }]);
+
+  await details.locator(".modal-close").click();
+  await page.locator('.nav-item[data-view="dashboard"]').click();
+  await expect(page.locator(".overdue-row")).toContainText("Ana Reativada");
+  const notificationButton = page.locator(".notification-button");
+  await expect(notificationButton).toHaveAttribute("aria-label", "1 encomenda atrasada");
+  orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders[0].payments).toEqual(payments);
+  expect(pageErrors).toEqual([]);
+});
+
+test("mantém a encomenda ativa quando não consegue salvar o cancelamento", async ({ page }) => {
+  const original = overdueOrder({ id: "cancel-save-failure", customerName: "Ana Sem Cancelar" });
+  const pageErrors = await openAppWithFailingWrites(page, [original]);
+  const details = await openOrderDetails(page, "Ana Sem Cancelar");
+
+  await details.locator("#detail-status").selectOption("cancelado");
+
+  await expect(details.locator("#detail-status")).toHaveValue("confirmado");
+  await expect(page.locator(".toast-error")).toContainText("Não foi possível salvar neste navegador.");
+  await expect(page.locator("#nav-order-count")).toHaveText("1");
+  await expect(page.locator(".overdue-row")).toContainText("Ana Sem Cancelar");
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([original]);
+  expect(pageErrors).toEqual([]);
+});
+
 test("duplica uma encomenda pela tela de detalhes sem copiar os pagamentos", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, [overdueOrder({
     id: "source-order",

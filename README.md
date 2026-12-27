@@ -1,6 +1,12 @@
 # Doce em Dia
 
-MVP local para organizar encomendas, entregas e pagamentos de uma confeitaria.
+MVP para organizar encomendas, entregas e pagamentos de uma confeitaria.
+
+## Demo
+
+**[Abrir Doce em Dia](https://lucasschiavo95.github.io/doce-em-dia/)**
+
+A demo funciona no navegador e não exige cadastro. Cada navegador mantém seus próprios dados localmente; encomendas não são enviadas ao servidor nem sincronizadas entre dispositivos. A primeira abertura cria encomendas de exemplo. Use dados fictícios na demonstração e baixe uma cópia para guardar seus registros.
 
 ## Iniciar
 
@@ -42,6 +48,8 @@ Os testes no navegador usam Chromium. Instale-o uma vez com `npx playwright inst
 ## Testes no GitHub Actions
 
 O workflow [tests.yml](./.github/workflows/tests.yml) executa os testes automaticamente a cada push. Ele configura o Node.js, instala as dependências com `npm ci`, prepara o Chromium e roda `npm test` e `npm run test:e2e`.
+
+Depois que os testes passam, o mesmo workflow publica a demo no GitHub Pages quando o push é feito na branch `main`. O script `npm run build:pages` prepara os arquivos estáticos usados na publicação.
 
 Para acompanhar o resultado, abra a aba [Actions](https://github.com/lucasschiavo95/doce-em-dia/actions/workflows/tests.yml) do repositório e selecione a execução mais recente. Uma execução verde indica que os testes passaram. Em caso de falha, abra a etapa correspondente; o relatório HTML e os traces ficam disponíveis para baixar como artefato.
 

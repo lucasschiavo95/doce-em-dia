@@ -5,8 +5,8 @@ test("inicia o app com arquivos organizados e não serve arquivos internos", asy
   expect(indexResponse.status()).toBe(200);
   expect(indexResponse.headers()["content-type"]).toContain("text/html");
   const html = await indexResponse.text();
-  expect(html).toContain('href="/styles.css"');
-  expect(html).toContain('src="/src/app.js"');
+  expect(html).toContain('href="styles.css"');
+  expect(html).toContain('src="src/app.js"');
 
   for (const assetPath of ["/styles.css", "/src/app.js", "/src/domain.js", "/src/storage.js"]) {
     const response = await request.get(assetPath);

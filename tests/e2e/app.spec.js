@@ -359,6 +359,34 @@ test("alterna o modo escuro e mantém a preferência após recarregar", async ({
   expect(pageErrors).toEqual([]);
 });
 
+test("usa o modo escuro em celulares sem rolagem horizontal e mantém a preferência", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const pageErrors = await openFreshApp(page);
+  const root = page.locator("html");
+  const darkToggle = page.getByRole("button", { name: "Ativar modo escuro" });
+  await expect(page.locator(".mobile-nav")).toBeVisible();
+  await expect(darkToggle).toBeVisible();
+  await darkToggle.click();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 780 });
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth
+    }));
+    expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+    await expect(page.getByRole("button", { name: "Ativar modo claro" })).toBeVisible();
+  }
+
+  await page.reload();
+  await expect(root).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Ativar modo claro" }).click();
+  await expect(root).toHaveAttribute("data-theme", "light");
+  expect(await page.evaluate((key) => localStorage.getItem(key), themeStorageKey)).toBe("light");
+  expect(pageErrors).toEqual([]);
+});
+
 test("baixa uma cópia JSON com as encomendas salvas", async ({ page }) => {
   const pageErrors = await openFreshApp(page);
   const ordersBefore = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);

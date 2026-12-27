@@ -7,7 +7,9 @@ async function openAppWithOrders(page, orders) {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.addInitScript(({ key, value }) => {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    if (window.localStorage.getItem(key) === null) {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    }
   }, { key: storageKey, value: orders });
   await page.goto("/");
   return pageErrors;
@@ -557,6 +559,126 @@ test("impede editar o total abaixo do valor já recebido parcialmente", async ({
 
   await expect(editDialog).toBeVisible();
   await expect(page.locator(".toast-error")).toContainText("O valor recebido não pode ser maior que o total.");
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([original]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("registra pagamentos parciais e quita o saldo mesmo depois de recarregar", async ({ page }) => {
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({
+    id: "payment-lifecycle-order",
+    customerName: "Ana Pagamentos"
+  })]);
+
+  let details = await openOrderDetails(page, "Ana Pagamentos");
+  await details.getByLabel("Registrar pagamento (R$)").fill("40.00");
+  await details.getByLabel("Forma").selectOption("Pix");
+  await details.getByRole("button", { name: "Registrar", exact: true }).click();
+
+  details = page.getByRole("dialog", { name: "Detalhes da encomenda" });
+  await expect(page.locator(".toast")).toContainText("Pagamento registrado.");
+  await expect(details.locator(".payment-summary")).toContainText("120,00");
+  await expect(details.locator(".payment-summary")).toContainText("40,00");
+  await expect(details.locator(".payment-summary")).toContainText("80,00");
+  await expect(details.locator(".payment-history-row")).toHaveCount(1);
+  await expect(details.locator(".payment-history-row")).toContainText("Pix");
+  let orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders[0].payments).toHaveLength(1);
+  expect(orders[0].payments[0]).toMatchObject({ amountCents: 4000, method: "Pix" });
+  expect(orders[0].payments[0].date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+  await page.reload();
+  details = await openOrderDetails(page, "Ana Pagamentos");
+  await expect(details.locator(".payment-summary")).toContainText("40,00");
+  await details.getByLabel("Registrar pagamento (R$)").fill("80.00");
+  await details.getByLabel("Forma").selectOption("Dinheiro");
+  await details.getByRole("button", { name: "Registrar", exact: true }).click();
+
+  details = page.getByRole("dialog", { name: "Detalhes da encomenda" });
+  await expect(page.locator(".toast")).toContainText("Pagamento registrado.");
+  await expect(details.locator(".payment-summary")).toContainText("0,00");
+  await expect(details.locator(".payment-history-row")).toHaveCount(2);
+  await expect(details.locator(".payment-entry")).toHaveCount(0);
+  orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders[0].payments.map(({ amountCents, method }) => ({ amountCents, method }))).toEqual([
+    { amountCents: 4000, method: "Pix" },
+    { amountCents: 8000, method: "Dinheiro" }
+  ]);
+  expect(orders[0].payments.reduce((sum, payment) => sum + payment.amountCents, 0)).toBe(orders[0].totalCents);
+  expect(pageErrors).toEqual([]);
+});
+
+test("recusa pagamento acima do saldo mesmo quando a validação do navegador é contornada", async ({ page }) => {
+  const original = overdueOrder({
+    id: "payment-over-balance-order",
+    customerName: "Ana Saldo",
+    payments: [{ id: "payment-existing", amountCents: 4000, date: "2000-01-01", method: "Pix" }]
+  });
+  const pageErrors = await openAppWithOrders(page, [original]);
+
+  const details = await openOrderDetails(page, "Ana Saldo");
+  await details.locator("#payment-amount").evaluate((input) => input.removeAttribute("max"));
+  await details.getByLabel("Registrar pagamento (R$)").fill("80.01");
+  await details.getByRole("button", { name: "Registrar", exact: true }).click();
+
+  await expect(details).toBeVisible();
+  await expect(page.locator(".toast-error")).toContainText("ultrapassa o saldo pendente");
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([original]);
+  await expect(details.locator(".payment-summary")).toContainText("80,00");
+  expect(pageErrors).toEqual([]);
+});
+
+test("bloqueia valor de pagamento zero pela interface", async ({ page }) => {
+  const original = overdueOrder({ id: "payment-zero-order", customerName: "Ana Zero" });
+  const pageErrors = await openAppWithOrders(page, [original]);
+  const details = await openOrderDetails(page, "Ana Zero");
+  const amount = details.getByLabel("Registrar pagamento (R$)");
+
+  await amount.fill("0");
+  await details.getByRole("button", { name: "Registrar", exact: true }).click();
+
+  await expect(details).toBeVisible();
+  expect(await amount.evaluate((input) => input.validity.rangeUnderflow)).toBe(true);
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([original]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("mantém os detalhes abertos e os pagamentos intactos quando o navegador não salva", async ({ page }) => {
+  const original = overdueOrder({ id: "payment-save-failure-order", customerName: "Ana Sem Gravacao" });
+  const pageErrors = await openAppWithFailingWrites(page, [original]);
+  const details = await openOrderDetails(page, "Ana Sem Gravacao");
+
+  await details.getByLabel("Registrar pagamento (R$)").fill("40.00");
+  await details.getByRole("button", { name: "Registrar", exact: true }).click();
+
+  await expect(details).toBeVisible();
+  await expect(page.locator(".toast-error")).toContainText("Não foi possível salvar neste navegador.");
+  await expect(details.locator(".payment-entry")).toHaveCount(1);
+  await expect(details.locator(".payment-history-row")).toContainText("Nenhum pagamento registrado");
+  await expect(details.locator(".payment-summary")).toContainText("120,00");
+  const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(orders).toEqual([original]);
+  expect(pageErrors).toEqual([]);
+});
+
+test("não permite registrar pagamento em encomenda cancelada", async ({ page }) => {
+  const original = overdueOrder({
+    id: "payment-cancelled-order",
+    customerName: "Ana Cancelada",
+    status: "cancelado",
+    payments: [{ id: "payment-before-cancel", amountCents: 4000, date: "2000-01-01", method: "Pix" }]
+  });
+  const pageErrors = await openAppWithOrders(page, [original]);
+  await page.locator('.nav-item[data-view="orders"]').click();
+  await page.locator('[data-action="open-order"][data-id="payment-cancelled-order"]').click();
+  const details = page.getByRole("dialog", { name: "Detalhes da encomenda" });
+  await expect(details).toBeVisible();
+
+  await expect(details.locator(".payment-entry")).toHaveCount(0);
+  await expect(details.locator(".payment-history-row")).toHaveCount(1);
+  await expect(details.locator(".payment-summary")).toContainText("80,00");
   const orders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
   expect(orders).toEqual([original]);
   expect(pageErrors).toEqual([]);

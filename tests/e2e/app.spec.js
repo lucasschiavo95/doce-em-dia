@@ -365,6 +365,62 @@ test("exporta uma cópia vazia quando não há encomendas", async ({ page }) => 
   expect(pageErrors).toEqual([]);
 });
 
+test("exporta encomendas com pagamentos parciais e preserva cada lançamento", async ({ page }) => {
+  const orders = [
+    backupOrder({
+      id: "partial-export-order-one",
+      customerName: "Ana Pagamento Parcial",
+      totalCents: 18000,
+      payments: [
+        { id: "partial-export-pix", amountCents: 5000, date: "2026-12-20", method: "Pix" },
+        { id: "partial-export-cash", amountCents: 2500, date: "2026-12-21", method: "Dinheiro" }
+      ]
+    }),
+    backupOrder({
+      id: "partial-export-order-two",
+      customerName: "Bia Sinal Pago",
+      totalCents: 25000,
+      payments: [
+        { id: "partial-export-card", amountCents: 10000, date: "2026-12-22", method: "Cartão" }
+      ]
+    })
+  ];
+  const pageErrors = await openAppWithOrders(page, orders);
+  await page.locator(".help-button").click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Baixar cópia" }).click();
+  const download = await downloadPromise;
+  const backup = JSON.parse(await readFile(await download.path(), "utf8"));
+
+  expect(backup).toMatchObject({ format: "doce-em-dia-backup", version: 1 });
+  expect(backup.orders).toEqual(orders);
+  expect(backup.orders.map(({ totalCents, payments }) => ({
+    totalCents,
+    receivedCents: payments.reduce((sum, payment) => sum + payment.amountCents, 0),
+    payments
+  }))).toEqual([
+    {
+      totalCents: 18000,
+      receivedCents: 7500,
+      payments: [
+        { id: "partial-export-pix", amountCents: 5000, date: "2026-12-20", method: "Pix" },
+        { id: "partial-export-cash", amountCents: 2500, date: "2026-12-21", method: "Dinheiro" }
+      ]
+    },
+    {
+      totalCents: 25000,
+      receivedCents: 10000,
+      payments: [
+        { id: "partial-export-card", amountCents: 10000, date: "2026-12-22", method: "Cartão" }
+      ]
+    }
+  ]);
+  const savedOrders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(savedOrders).toEqual(orders);
+  expect(pageErrors).toEqual([]);
+});
+
 test("exporta todas as encomendas em uma cópia grande", async ({ page }) => {
   const orders = largeBackupOrders(1000);
   orders[500].payments = [{ id: "large-payment-500", amountCents: 4000, date: "2026-12-20", method: "Pix" }];

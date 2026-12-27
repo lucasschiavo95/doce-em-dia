@@ -777,6 +777,7 @@ body { font-size: 1rem; line-height: 1.5; }
   .delivery-filter-clear { min-width: 44px; min-height: 44px; }
   .item-editor { grid-template-columns: minmax(0,1fr) 58px 44px; }
   .remove-item { width: 44px; height: 44px; }
+  .remove-item:disabled { color: var(--muted); background: var(--canvas); opacity: .55; cursor: not-allowed; }
   .add-item-button { min-height: 44px; padding: 0 8px; }
   .overdue-more { min-height: 44px; padding: 10px 0; }
   .overdue-whatsapp-button,

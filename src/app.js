@@ -428,6 +428,7 @@ function openNewOrder(order, mode) {
     paymentMethodField +
     '<div class="form-field full"><label for="order-notes">Observações <span class="field-hint">(opcional)</span></label><textarea id="order-notes" name="notes" maxlength="500" placeholder="Detalhes de decoração, retirada ou recado no bolo...">' + noteValue + '</textarea></div></div></div>' +
     '<div class="modal-actions"><button class="secondary-button" type="button" data-action="close-modal">Cancelar</button><button class="primary-button" type="submit">' + icon("check") + (editing ? " Salvar alterações" : duplicating ? " Criar cópia" : " Salvar encomenda") + '</button></div></form></section></div>';
+  updateItemRemoveButtons();
   const firstInput = document.getElementById("customer-name");
   if (firstInput) firstInput.focus();
 }
@@ -439,6 +440,17 @@ function itemEditorRow(index, item) {
   return '<div class="item-editor" data-item-editor><div class="form-field"><label for="item-name-' + index + '">' + label + '</label><input id="item-name-' + index + '" name="itemName" maxlength="100" required placeholder="Ex.: Bolo de chocolate" value="' + name + '"></div>' +
     '<div class="form-field"><label for="item-qty-' + index + '">Qtd.</label><input id="item-qty-' + index + '" name="itemQuantity" type="number" min="1" step="1" value="' + quantity + '" required></div>' +
     '<button class="remove-item" type="button" data-action="remove-item" aria-label="Remover item">' + icon("trash") + '</button><div class="form-field full"><label class="sr-only" for="item-details-' + index + '">Detalhes do item</label><input id="item-details-' + index + '" name="itemDetails" maxlength="180" placeholder="Sabor, tamanho ou decoração (opcional)" value="' + details + '"></div></div>';
+}
+function updateItemRemoveButtons() {
+  const rows = document.querySelectorAll("#item-editor-list [data-item-editor]");
+  const cannotRemove = rows.length <= 1;
+  rows.forEach(function (row) {
+    const button = row.querySelector('[data-action="remove-item"]');
+    if (!button) return;
+    button.disabled = cannotRemove;
+    button.setAttribute("aria-label", cannotRemove ? "Mantenha pelo menos um item" : "Remover item");
+    button.title = cannotRemove ? "A encomenda precisa ter pelo menos um item." : "Remover item";
+  });
 }
 function statusOptions(selected) {
   return STATUS_ORDER.map(function (status) { return '<option value="' + status + '"' + (selected === status ? " selected" : "") + '>' + STATUS_LABELS[status] + '</option>'; }).join("");
@@ -639,11 +651,15 @@ function handleAction(actionElement) {
     const nextIndex = nextItemEditorIndex;
     nextItemEditorIndex += 1;
     list.insertAdjacentHTML("beforeend", itemEditorRow(nextIndex));
+    updateItemRemoveButtons();
     list.querySelector("#item-name-" + nextIndex).focus();
   } else if (action === "remove-item") {
     const list = document.getElementById("item-editor-list");
     const row = actionElement.closest("[data-item-editor]");
-    if (list && row && list.querySelectorAll("[data-item-editor]").length > 1) row.remove();
+    if (list && row && list.querySelectorAll("[data-item-editor]").length > 1) {
+      row.remove();
+      updateItemRemoveButtons();
+    }
     else if (row) showToast("A encomenda precisa ter pelo menos um item.", "error");
   } else if (action === "clear-delivery-dates") {
     state.deliveryFrom = "";

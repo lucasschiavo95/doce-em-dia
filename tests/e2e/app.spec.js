@@ -1557,13 +1557,18 @@ test("botões principais respondem a toque e têm alvos adequados no celular", a
     await expectTouchTarget(page.locator(".modal-close"));
     const addItem = page.locator("[data-action=add-item]");
     await expectTouchTarget(addItem);
-    await addItem.tap();
     const itemRows = page.locator("[data-item-editor]");
+    await expect(itemRows).toHaveCount(1);
+    await expect(itemRows.first().locator("[data-action=remove-item]")).toBeDisabled();
+    await addItem.tap();
     await expect(itemRows).toHaveCount(2);
+    await expect(itemRows.locator("[data-action=remove-item]")).toHaveCount(2);
+    await expect(itemRows.locator("[data-action=remove-item]").first()).toBeEnabled();
     const removeItem = itemRows.nth(1).locator("[data-action=remove-item]");
     await expectTouchTarget(removeItem);
     await removeItem.tap();
     await expect(itemRows).toHaveCount(1);
+    await expect(itemRows.first().locator("[data-action=remove-item]")).toBeDisabled();
     await page.locator(".modal-close").tap();
 
     await page.locator('.mobile-nav-item[data-action="show-help"]').tap();

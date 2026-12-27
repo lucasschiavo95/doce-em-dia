@@ -275,6 +275,80 @@ test("restaura uma cópia confirmada e substitui as encomendas atuais", async ({
   expect(pageErrors).toEqual([]);
 });
 
+test("restaura uma encomenda cancelada e a mantém fora dos pedidos ativos", async ({ page }) => {
+  const cancelled = backupOrder({
+    id: "cancelled-backup-order",
+    customerName: "Ana Cancelada Restaurada",
+    deliveryDate: "2000-01-01",
+    status: "cancelado",
+    payments: [{ id: "cancelled-backup-payment", amountCents: 4000, date: "2000-01-01", method: "Pix" }]
+  });
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "replaced-by-cancelled-backup" })]);
+  await page.locator(".help-button").click();
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /Restaurar/ }).click();
+  const fileChooser = await fileChooserPromise;
+  page.once("dialog", (dialog) => dialog.accept());
+  await fileChooser.setFiles({
+    name: "encomendas-canceladas.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(backupFile([cancelled]))
+  });
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("#nav-order-count")).toHaveText("0");
+  await expect(page.locator(".overdue-banner")).toHaveCount(0);
+  const restored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(restored).toEqual([cancelled]);
+
+  await page.locator('.nav-item[data-view="orders"]').click();
+  await page.getByLabel("Filtrar por etapa").selectOption("cancelado");
+  const rows = page.locator(".orders-table-row");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Ana Cancelada Restaurada");
+  await expect(rows.first()).toContainText("Cancelado");
+  await expect(rows.first().locator(".payment-pill")).toContainText("Parcial");
+  expect(pageErrors).toEqual([]);
+});
+
+test("restaura encomendas canceladas junto com encomendas ativas sem misturar as etapas", async ({ page }) => {
+  const cancelled = backupOrder({
+    id: "mixed-cancelled-backup-order",
+    customerName: "Bia Cancelada",
+    deliveryDate: "2000-01-01",
+    status: "cancelado",
+    payments: [{ id: "mixed-cancelled-payment", amountCents: 2000, date: "2000-01-01", method: "Dinheiro" }]
+  });
+  const active = backupOrder({ id: "mixed-active-backup-order", customerName: "Caio Ativo" });
+  const pageErrors = await openAppWithOrders(page, []);
+  await page.locator(".help-button").click();
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /Restaurar/ }).click();
+  const fileChooser = await fileChooserPromise;
+  page.once("dialog", (dialog) => dialog.accept());
+  await fileChooser.setFiles({
+    name: "encomendas-mistas.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(backupFile([cancelled, active]))
+  });
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("#nav-order-count")).toHaveText("1");
+  const restored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(restored).toEqual([cancelled, active]);
+
+  await page.locator('.nav-item[data-view="orders"]').click();
+  const statusFilter = page.getByLabel("Filtrar por etapa");
+  const rows = page.locator(".orders-table-row");
+  await statusFilter.selectOption("cancelado");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Bia Cancelada");
+  await statusFilter.selectOption("confirmado");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Caio Ativo");
+  expect(pageErrors).toEqual([]);
+});
+
 test("restaura uma cópia grande sem perder encomendas", async ({ page }) => {
   const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "before-large-restore" })]);
   const largeOrders = largeBackupOrders(1000);

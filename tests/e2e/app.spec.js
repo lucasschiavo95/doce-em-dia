@@ -1516,6 +1516,67 @@ test("mantém navegação e conteúdo sem rolagem horizontal em celular, tablet 
   expect(pageErrors).toEqual([]);
 });
 
+test("botões principais respondem a toque e têm alvos adequados no celular", async ({ browser }) => {
+  const context = await browser.newContext({
+    baseURL: "http://127.0.0.1:4173",
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 320, height: 780 }
+  });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  try {
+    await page.goto("/");
+    await expect(page.locator(".welcome-row")).toBeVisible();
+
+    async function expectTouchTarget(locator) {
+      const box = await locator.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box.width, "touch target width").toBeGreaterThanOrEqual(44);
+      expect(box.height, "touch target height").toBeGreaterThanOrEqual(44);
+    }
+
+    await expectTouchTarget(page.locator(".theme-toggle"));
+    await expectTouchTarget(page.locator(".notification-button"));
+    await expectTouchTarget(page.locator(".mobile-nav-item.mobile-add"));
+    await expectTouchTarget(page.locator(".demo-notice-dismiss"));
+
+    await page.locator('.mobile-nav-item[data-view="orders"]').tap();
+    const rows = page.locator(".orders-table-row");
+    const initialCount = await rows.count();
+    await page.locator("#delivery-from").fill("2030-01-01");
+    const clearDates = page.locator(".delivery-filter-clear");
+    await expectTouchTarget(clearDates);
+    await clearDates.tap();
+    await expect(rows).toHaveCount(initialCount);
+
+    await page.locator(".mobile-nav-item.mobile-add").tap();
+    await expect(page.locator("#order-form")).toBeVisible();
+    await expectTouchTarget(page.locator(".modal-close"));
+    const addItem = page.locator("[data-action=add-item]");
+    await expectTouchTarget(addItem);
+    await addItem.tap();
+    const itemRows = page.locator("[data-item-editor]");
+    await expect(itemRows).toHaveCount(2);
+    const removeItem = itemRows.nth(1).locator("[data-action=remove-item]");
+    await expectTouchTarget(removeItem);
+    await removeItem.tap();
+    await expect(itemRows).toHaveCount(1);
+    await page.locator(".modal-close").tap();
+
+    await page.locator('.mobile-nav-item[data-action="show-help"]').tap();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.locator(".modal-close").tap();
+    expect(pageErrors).toEqual([]);
+    const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
+    expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+  } finally {
+    await context.close();
+  }
+});
+
 test("mede a renderização e busca em uma lista de 3000 encomendas", async ({ page }) => {
   const orderCount = 3000;
   const pageErrors = await openAppWithOrders(page, performanceOrders(orderCount));

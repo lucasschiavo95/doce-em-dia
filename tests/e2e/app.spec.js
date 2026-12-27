@@ -158,6 +158,137 @@ async function getOrderRenderDuration(page) {
   return page.evaluate(() => window.__orderRenderDuration);
 }
 
+async function deliveryDatesFromToday(page, count) {
+  return page.evaluate((dateCount) => Array.from({ length: dateCount }, (_, offset) => {
+    const date = new Date();
+    date.setHours(12, 0, 0, 0);
+    date.setDate(date.getDate() + offset);
+    return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  }), count);
+}
+
+test("inicia no dashboard com pedidos de hoje e de todos os sete dias seguintes", async ({ page }) => {
+  const dates = await deliveryDatesFromToday(page, 9);
+  const orders = [
+    overdueOrder({
+      id: "startup-today-later",
+      customerName: "Bia Tarde",
+      deliveryDate: dates[0],
+      deliveryTime: "16:00",
+      items: [{ name: "Bolo da tarde", quantity: 1 }],
+      totalCents: 12000,
+      payments: []
+    }),
+    overdueOrder({
+      id: "startup-today-earlier",
+      customerName: "Ana Cedo",
+      deliveryDate: dates[0],
+      deliveryTime: "09:00",
+      items: [{ name: "Bolo de manhã", quantity: 1 }],
+      status: "confirmado",
+      totalCents: 15000,
+      payments: [{ id: "startup-today-payment", amountCents: 5000, method: "Pix", date: dates[0] }]
+    }),
+    overdueOrder({
+      id: "startup-tomorrow",
+      customerName: "Caio Amanhã",
+      deliveryDate: dates[1],
+      deliveryTime: "11:30",
+      items: [{ name: "Torta de limão", quantity: 1 }],
+      status: "em-producao",
+      totalCents: 12000,
+      payments: [{ id: "startup-tomorrow-payment", amountCents: 3000, method: "Pix", date: dates[0] }]
+    }),
+    overdueOrder({
+      id: "startup-last-day",
+      customerName: "Duda Último Dia",
+      deliveryDate: dates[7],
+      deliveryTime: "14:00",
+      items: [{ name: "Caixa de doces", quantity: 2 }],
+      status: "pronto"
+    }),
+    overdueOrder({
+      id: "startup-outside-range",
+      customerName: "Eva Fora do Período",
+      deliveryDate: dates[8],
+      deliveryTime: "10:00"
+    })
+  ];
+  const pageErrors = await openAppWithOrders(page, orders);
+
+  await expect(page.getByRole("heading", { name: "Seu ateliê, em ordem." })).toBeVisible();
+  const todayPanel = page.locator(".dashboard-grid .panel").nth(0);
+  const upcomingPanel = page.locator(".dashboard-grid .panel").nth(1);
+  const todayCards = todayPanel.locator(".order-card");
+  await expect(todayCards).toHaveCount(2);
+  await expect(todayCards.nth(0).locator(".order-time")).toHaveText("09:00");
+  await expect(todayCards.nth(0)).toContainText("Ana Cedo");
+  await expect(todayCards.nth(0).locator(".order-summary")).toContainText("Bolo de manhã");
+  await expect(todayCards.nth(0).locator(".status-pill")).toContainText("Confirmado");
+  await expect(todayCards.nth(0).locator(".order-balance")).toContainText("100,00");
+  await expect(todayCards.nth(1).locator(".order-time")).toHaveText("16:00");
+
+  const upcomingCards = upcomingPanel.locator(".order-card");
+  await expect(upcomingCards).toHaveCount(2);
+  const tomorrowCard = upcomingCards.filter({ hasText: "Caio Amanhã" });
+  await expect(tomorrowCard).toContainText("Torta de limão");
+  await expect(tomorrowCard.locator(".order-time")).toHaveText("11:30");
+  await expect(tomorrowCard.locator(".status-pill")).toContainText("Em produção");
+  await expect(tomorrowCard.locator(".order-balance")).toContainText("90,00");
+  await expect(upcomingPanel).toContainText("Duda Último Dia");
+  await expect(upcomingPanel).not.toContainText("Eva Fora do Período");
+  expect(pageErrors).toEqual([]);
+});
+
+test("inicia a agenda como lista semanal e calcula saldo por dia", async ({ page }) => {
+  const dates = await deliveryDatesFromToday(page, 7);
+  const orders = [
+    overdueOrder({
+      id: "schedule-day-one-early",
+      customerName: "Ana Dia Dois Cedo",
+      deliveryDate: dates[2],
+      deliveryTime: "09:00",
+      totalCents: 12000,
+      payments: [{ id: "schedule-payment-one", amountCents: 2000, method: "Pix", date: dates[0] }]
+    }),
+    overdueOrder({
+      id: "schedule-day-one-late",
+      customerName: "Bia Dia Dois Tarde",
+      deliveryDate: dates[2],
+      deliveryTime: "15:30",
+      totalCents: 6000,
+      payments: []
+    }),
+    overdueOrder({
+      id: "schedule-paid-order",
+      customerName: "Caio Pago",
+      deliveryDate: dates[6],
+      totalCents: 8000,
+      payments: [{ id: "schedule-payment-paid", amountCents: 8000, method: "Dinheiro", date: dates[0] }]
+    })
+  ];
+  const pageErrors = await openAppWithOrders(page, orders);
+
+  await page.locator('.nav-item[data-view="schedule"]').click();
+
+  const days = page.locator(".schedule-day");
+  await expect(page.getByRole("heading", { name: "Sua semana" })).toBeVisible();
+  await expect(days).toHaveCount(7);
+  await expect(days.nth(0).locator(".schedule-day-heading h3")).toContainText("Hoje");
+  await expect(days.nth(1).locator(".schedule-order")).toHaveCount(0);
+  await expect(days.nth(1).locator(".schedule-day-total strong")).toContainText("0,00");
+
+  const dayWithOrders = days.filter({ hasText: "Ana Dia Dois Cedo" });
+  await expect(dayWithOrders.locator(".schedule-day-heading span")).toHaveText("2 encomendas");
+  await expect(dayWithOrders.locator(".schedule-day-total strong")).toContainText("160,00");
+  await expect(dayWithOrders.locator(".schedule-order").nth(0).locator(".schedule-product strong")).toHaveText("Ana Dia Dois Cedo");
+  await expect(dayWithOrders.locator(".schedule-order").nth(1).locator(".schedule-product strong")).toHaveText("Bia Dia Dois Tarde");
+
+  const paidDay = days.filter({ hasText: "Caio Pago" });
+  await expect(paidDay.locator(".schedule-day-total strong")).toContainText("0,00");
+  expect(pageErrors).toEqual([]);
+});
+
 test("guia uma pessoa nova pelos exemplos e pela navegação móvel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const pageErrors = await openFreshApp(page);

@@ -462,6 +462,53 @@ test("restaura uma cópia confirmada e substitui as encomendas atuais", async ({
   expect(pageErrors).toEqual([]);
 });
 
+test("importa encomendas com pagamentos parciais e preserva valores e histórico", async ({ page }) => {
+  const importedOrders = [
+    backupOrder({
+      id: "partial-import-order-one",
+      customerName: "Ana Importada Parcial",
+      totalCents: 18000,
+      payments: [
+        { id: "partial-import-pix", amountCents: 5000, date: "2026-12-20", method: "Pix" },
+        { id: "partial-import-cash", amountCents: 2500, date: "2026-12-21", method: "Dinheiro" }
+      ]
+    }),
+    backupOrder({
+      id: "partial-import-order-two",
+      customerName: "Bia Importada com Sinal",
+      totalCents: 25000,
+      payments: [
+        { id: "partial-import-card", amountCents: 10000, date: "2026-12-22", method: "Cartão" }
+      ]
+    })
+  ];
+  const pageErrors = await openAppWithOrders(page, [overdueOrder({ id: "before-partial-import" })]);
+  await page.locator(".help-button").click();
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Restaurar cópia" }).click();
+  const fileChooser = await fileChooserPromise;
+  page.once("dialog", (dialog) => dialog.accept());
+  await fileChooser.setFiles({
+    name: "encomendas-com-pagamentos-parciais.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(backupFile(importedOrders))
+  });
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".toast")).toContainText("Cópia restaurada. 2 encomendas carregadas.");
+  const savedOrders = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), storageKey);
+  expect(savedOrders).toEqual(importedOrders);
+
+  const details = await openOrderDetailsFromOrdersList(page, importedOrders[0].id);
+  await expect(details.locator(".payment-summary")).toContainText("180,00");
+  await expect(details.locator(".payment-summary")).toContainText("75,00");
+  await expect(details.locator(".payment-summary")).toContainText("105,00");
+  await expect(details.locator(".payment-history-row")).toHaveCount(2);
+  await expect(details.locator(".payment-history-row").filter({ hasText: "Pix" })).toContainText("50,00");
+  await expect(details.locator(".payment-history-row").filter({ hasText: "Dinheiro" })).toContainText("25,00");
+  expect(pageErrors).toEqual([]);
+});
+
 test("restaura uma encomenda cancelada e a mantém fora dos pedidos ativos", async ({ page }) => {
   const cancelled = backupOrder({
     id: "cancelled-backup-order",

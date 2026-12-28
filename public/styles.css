@@ -819,5 +819,5 @@ body { font-size: 1rem; line-height: 1.5; }
 }
 
 @media (min-width: 361px) and (max-width: 420px) {
-  .stat-value { font-size: 1.125rem; }
+  .stat-value { font-size: 1rem; }
 }

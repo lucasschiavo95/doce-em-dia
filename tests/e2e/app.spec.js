@@ -1609,13 +1609,18 @@ test("guia a primeira visita em celulares, tablets e computadores estreitos", as
       const brand = document.querySelector(".mobile-brand").getBoundingClientRect();
       const brandText = document.querySelector(".mobile-brand strong").getBoundingClientRect();
       const searchBox = document.querySelector(".quick-search").getBoundingClientRect();
-      const statValuesFit = [...document.querySelectorAll(".stat-card .stat-value")].every((element) => element.scrollWidth <= element.clientWidth + 1);
-      return { brandHeight: brand.height, brandTextHeight: brandText.height, searchWidth: searchBox.width, statValuesFit };
+      const statValues = [...document.querySelectorAll(".stat-card .stat-value")].map((element) => ({
+        text: element.textContent.trim(),
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth
+      }));
+      const statValuesFit = statValues.every((value) => value.scrollWidth <= value.clientWidth + 1);
+      return { brandHeight: brand.height, brandTextHeight: brandText.height, searchWidth: searchBox.width, statValuesFit, statValues };
     });
     expect(header.searchWidth, `search field at ${width}px`).toBeGreaterThanOrEqual(width <= 360 ? 150 : width <= 600 ? 100 : 180);
     if (width <= 360) expect(header.brandHeight, `compact brand at ${width}px`).toBeLessThanOrEqual(30);
     if (width > 360 && width <= 600) expect(header.brandTextHeight, `single-line brand at ${width}px`).toBeLessThanOrEqual(16);
-    expect(header.statValuesFit, `summary values fit at ${width}px`).toBe(true);
+    expect(header.statValuesFit, `summary values fit at ${width}px: ${JSON.stringify(header.statValues)}`).toBe(true);
 
     await search.fill("Ana Souza");
     const rows = page.locator(".orders-table-row");

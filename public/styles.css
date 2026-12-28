@@ -22,6 +22,7 @@
 body { margin: 0; color: var(--ink); background: var(--canvas); min-width: 320px; }
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid rgba(157,67,89,.28); outline-offset: 2px; }
 .app-shell { min-height: 100vh; display: flex; }
 .sidebar { width: 250px; flex: 0 0 250px; min-height: 100vh; padding: 27px 17px 17px; display: flex; flex-direction: column; background: var(--paper); border-right: 1px solid var(--line); }
@@ -221,7 +222,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .schedule-day-total { display: grid; justify-items: end; gap: 4px; }
 .schedule-day-total span { color: #aaa79e; font-size: 8px; }
 .schedule-day-total strong { color: #554333; font-size: 11px; }
-.schedule-order { display: grid; grid-template-columns: 59px minmax(0,1.4fr) minmax(80px,.8fr) minmax(90px,.8fr) auto; align-items: center; gap: 13px; min-height: 65px; padding: 9px 15px; border-bottom: 1px solid #f1efe9; }
+.schedule-order { width: 100%; min-width: 0; display: grid; grid-template-columns: 59px minmax(0,1.4fr) minmax(80px,.8fr) minmax(90px,.8fr) auto; align-items: center; gap: 13px; min-height: 65px; padding: 9px 15px; border: 0; border-bottom: 1px solid #f1efe9; color: inherit; background: transparent; text-align: left; cursor: pointer; }
 .schedule-order:last-child { border-bottom: 0; }
 .schedule-order-time { color: var(--berry); font-family: var(--font-ui); font-size: 12px; font-weight: 700; }
 .schedule-product strong { display: block; color: #4c4b44; font-size: 9.5px; }
@@ -768,6 +769,7 @@ body { font-size: 1rem; line-height: 1.5; }
 
 @media (max-width: 780px) {
   .icon-button { width: 44px; height: 44px; }
+  .topbar-actions > .icon-button { flex: 0 0 44px; }
   .primary-button,
   .secondary-button,
   .text-button { min-height: 44px; }
@@ -782,4 +784,40 @@ body { font-size: 1rem; line-height: 1.5; }
   .overdue-more { min-height: 44px; padding: 10px 0; }
   .overdue-whatsapp-button,
   .delete-button { min-height: 44px; }
+}
+
+@media (max-width: 600px) {
+  .mobile-brand { flex: 0 0 auto; gap: 6px; }
+  .mobile-brand strong { font-size: .875rem; line-height: 1; white-space: nowrap; }
+  .topbar-actions { min-width: 0; gap: 8px; }
+  .quick-search { min-width: 0; flex: 1 1 160px; }
+}
+
+@media (max-width: 360px) {
+  .topbar { column-gap: 8px; }
+  .mobile-brand { flex: 0 0 29px; gap: 0; }
+  .mobile-brand strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .topbar-actions { flex: 1 1 auto; gap: 6px; }
+  .quick-search { width: auto; flex: 1 1 auto; }
+}
+
+@media (max-width: 420px) {
+  .stat-card { padding-right: 10px; padding-left: 10px; }
+  .stat-card > div { min-width: 0; flex: 1 1 auto; }
+  .stat-card .stat-icon { display: none; }
+  .stat-value { font-size: 1.25rem; }
+}
+
+@media (min-width: 361px) and (max-width: 375px) {
+  .stat-value { font-size: 1.125rem; }
 }

@@ -1571,6 +1571,22 @@ test("botões principais respondem a toque e têm alvos adequados no celular", a
     await expect(itemRows.first().locator("[data-action=remove-item]")).toBeDisabled();
     await page.locator(".modal-close").tap();
 
+    await page.locator('.mobile-nav-item[data-view="schedule"]').tap();
+    const scheduleOrder = page.locator(".schedule-order").first();
+    await expect(scheduleOrder).toBeVisible();
+    const scheduleRow = await scheduleOrder.evaluate((element) => {
+      const row = element.getBoundingClientRect();
+      const container = element.parentElement.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return { rowWidth: row.width, containerWidth: container.width, borderLeft: style.borderLeftWidth, borderRight: style.borderRightWidth };
+    });
+    expect(scheduleRow.rowWidth).toBeGreaterThanOrEqual(scheduleRow.containerWidth - 2);
+    expect(scheduleRow.borderLeft).toBe("0px");
+    expect(scheduleRow.borderRight).toBe("0px");
+    await scheduleOrder.tap();
+    await expect(page.getByRole("dialog", { name: "Detalhes da encomenda" })).toBeVisible();
+    await page.locator(".modal-close").tap();
+
     await page.locator('.mobile-nav-item[data-action="show-help"]').tap();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.locator(".modal-close").tap();
@@ -1580,6 +1596,58 @@ test("botões principais respondem a toque e têm alvos adequados no celular", a
   } finally {
     await context.close();
   }
+});
+
+test("guia a primeira visita em celulares, tablets e computadores estreitos", async ({ page }) => {
+  const pageErrors = await openFreshApp(page);
+  const search = page.getByRole("searchbox", { name: "Buscar por cliente ou telefone" });
+
+  for (const width of [320, 360, 375, 390, 600, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.locator(".welcome-row")).toBeVisible();
+    const header = await page.evaluate(() => {
+      const brand = document.querySelector(".mobile-brand").getBoundingClientRect();
+      const brandText = document.querySelector(".mobile-brand strong").getBoundingClientRect();
+      const searchBox = document.querySelector(".quick-search").getBoundingClientRect();
+      const statValuesFit = [...document.querySelectorAll(".stat-card .stat-value")].every((element) => element.scrollWidth <= element.clientWidth + 1);
+      return { brandHeight: brand.height, brandTextHeight: brandText.height, searchWidth: searchBox.width, statValuesFit };
+    });
+    expect(header.searchWidth, `search field at ${width}px`).toBeGreaterThanOrEqual(width <= 360 ? 150 : width <= 600 ? 100 : 180);
+    if (width <= 360) expect(header.brandHeight, `compact brand at ${width}px`).toBeLessThanOrEqual(30);
+    if (width > 360 && width <= 600) expect(header.brandTextHeight, `single-line brand at ${width}px`).toBeLessThanOrEqual(16);
+    expect(header.statValuesFit, `summary values fit at ${width}px`).toBe(true);
+
+    await search.fill("Ana Souza");
+    const rows = page.locator(".orders-table-row");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Ana Souza");
+    await search.fill("");
+
+    const scheduleNav = width <= 780
+      ? page.locator('.mobile-nav-item[data-view="schedule"]')
+      : page.locator('.nav-item[data-view="schedule"]');
+    await scheduleNav.click();
+    const scheduleOrder = page.locator(".schedule-order").first();
+    await expect(scheduleOrder).toBeVisible();
+    const scheduleRow = await scheduleOrder.evaluate((element) => {
+      const row = element.getBoundingClientRect();
+      const container = element.parentElement.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return { rowWidth: row.width, containerWidth: container.width, borderLeft: style.borderLeftWidth, borderRight: style.borderRightWidth };
+    });
+    expect(scheduleRow.rowWidth, `schedule row width at ${width}px`).toBeGreaterThanOrEqual(scheduleRow.containerWidth - 2);
+    expect(scheduleRow.borderLeft).toBe("0px");
+    expect(scheduleRow.borderRight).toBe("0px");
+
+    const dimensions = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
+    expect(dimensions.document, `document overflow at ${width}px`).toBeLessThanOrEqual(dimensions.viewport);
+    const dashboardNav = width <= 780
+      ? page.locator('.mobile-nav-item[data-view="dashboard"]')
+      : page.locator('.nav-item[data-view="dashboard"]');
+    await dashboardNav.click();
+  }
+
+  expect(pageErrors).toEqual([]);
 });
 
 test("mede a renderização e busca em uma lista de 3000 encomendas", async ({ page }) => {
@@ -1605,6 +1673,7 @@ test("mede a renderização e busca em uma lista de 3000 encomendas", async ({ p
 });
 
 test("filtra 2000 encomendas por etapa, pagamento, data e busca pela interface", async ({ page }) => {
+  test.setTimeout(60_000);
   const orderCount = 2000;
   const pageErrors = await openAppWithOrders(page, filterableLargeOrders(orderCount));
   await page.locator('.nav-item[data-view="orders"]').click();

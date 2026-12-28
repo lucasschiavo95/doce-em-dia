@@ -19,7 +19,7 @@
   text-rendering: optimizeLegibility;
 }
 * { box-sizing: border-box; }
-body { margin: 0; color: var(--ink); background: var(--canvas); min-width: 320px; }
+body { margin: 0; color: var(--ink); background: var(--canvas); min-width: 280px; }
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }

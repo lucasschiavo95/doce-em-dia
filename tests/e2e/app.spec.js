@@ -1521,7 +1521,7 @@ test("botões principais respondem a toque e têm alvos adequados no celular", a
     baseURL: "http://127.0.0.1:4173",
     isMobile: true,
     hasTouch: true,
-    viewport: { width: 320, height: 780 }
+    viewport: { width: 280, height: 780 }
   });
   const page = await context.newPage();
   const pageErrors = [];
@@ -1592,6 +1592,7 @@ test("botões principais respondem a toque e têm alvos adequados no celular", a
     await page.locator(".modal-close").tap();
     expect(pageErrors).toEqual([]);
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
+    expect(dimensions.viewport).toBe(280);
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
   } finally {
     await context.close();
@@ -1602,7 +1603,7 @@ test("guia a primeira visita em celulares, tablets e computadores estreitos", as
   const pageErrors = await openFreshApp(page);
   const search = page.getByRole("searchbox", { name: "Buscar por cliente ou telefone" });
 
-  for (const width of [320, 360, 375, 390, 600, 768, 1024, 1440]) {
+  for (const width of [280, 320, 360, 375, 390, 600, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(page.locator(".welcome-row")).toBeVisible();
     const header = await page.evaluate(() => {
@@ -1617,7 +1618,8 @@ test("guia a primeira visita em celulares, tablets e computadores estreitos", as
       const statValuesFit = statValues.every((value) => value.scrollWidth <= value.clientWidth + 1);
       return { brandHeight: brand.height, brandTextHeight: brandText.height, searchWidth: searchBox.width, statValuesFit, statValues };
     });
-    expect(header.searchWidth, `search field at ${width}px`).toBeGreaterThanOrEqual(width <= 360 ? 150 : width <= 600 ? 100 : 180);
+    const minimumSearchWidth = width <= 300 ? 110 : width <= 360 ? 150 : width <= 600 ? 100 : 180;
+    expect(header.searchWidth, `search field at ${width}px`).toBeGreaterThanOrEqual(minimumSearchWidth);
     if (width <= 360) expect(header.brandHeight, `compact brand at ${width}px`).toBeLessThanOrEqual(30);
     if (width > 360 && width <= 600) expect(header.brandTextHeight, `single-line brand at ${width}px`).toBeLessThanOrEqual(16);
     expect(header.statValuesFit, `summary values fit at ${width}px: ${JSON.stringify(header.statValues)}`).toBe(true);

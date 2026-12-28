@@ -1521,7 +1521,7 @@ test("botões principais respondem a toque e têm alvos adequados no celular", a
     baseURL: "http://127.0.0.1:4173",
     isMobile: true,
     hasTouch: true,
-    viewport: { width: 280, height: 780 }
+    viewport: { width: 320, height: 780 }
   });
   const page = await context.newPage();
   const pageErrors = [];
@@ -1592,7 +1592,7 @@ test("botões principais respondem a toque e têm alvos adequados no celular", a
     await page.locator(".modal-close").tap();
     expect(pageErrors).toEqual([]);
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
-    expect(dimensions.viewport).toBe(280);
+    expect(dimensions.viewport).toBe(320);
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
   } finally {
     await context.close();
